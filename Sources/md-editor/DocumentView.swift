@@ -34,6 +34,7 @@ struct DocumentView: View {
     @AppStorage("viewMode") private var viewMode: ViewMode = .split
     @AppStorage("theme") private var theme: Theme = .system
     @StateObject private var syncController = ScrollSyncController()
+    @State private var showSettings = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -59,6 +60,9 @@ struct DocumentView: View {
             ToolbarItem(placement: .primaryAction) {
                 ViewModeSwitcher(selection: $viewMode)
             }
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsView(theme: $theme, syncEnabled: syncEnabledBinding)
         }
     }
 
@@ -149,14 +153,13 @@ struct DocumentView: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
 
-            // Scroll-sync toggle lives here (bottom right) as a small control.
-            Button(action: { syncController.isEnabled.toggle() }) {
-                Image(systemName: "arrow.triangle.2.circlepath")
+            Button(action: { showSettings = true }) {
+                Image(systemName: "gearshape")
                     .font(.caption)
             }
             .buttonStyle(.borderless)
-            .help(syncController.isEnabled ? "Scroll sync: on" : "Scroll sync: off")
-            .foregroundStyle(syncController.isEnabled ? Color.accentColor : Color.secondary)
+            .help("Settings")
+            .foregroundStyle(.secondary)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 5)
@@ -194,6 +197,10 @@ struct DocumentView: View {
 
     @MainActor private var cardShadow: Color {
         theme.isDark ? .black.opacity(0.45) : .black.opacity(0.12)
+    }
+
+    private var syncEnabledBinding: Binding<Bool> {
+        Binding(get: { syncController.isEnabled }, set: { syncController.isEnabled = $0 })
     }
 }
 
@@ -233,5 +240,35 @@ struct ViewModeSwitcher: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5)
         )
+    }
+}
+
+/// Small settings dialog: appearance and scroll sync.
+struct SettingsView: View {
+    @Binding var theme: Theme
+    @Binding var syncEnabled: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Settings")
+                .font(.headline)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Appearance")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Picker("Appearance", selection: $theme) {
+                    ForEach(Theme.allCases) { option in
+                        Label(option.label, systemImage: option.systemImage).tag(option)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+
+            Toggle("Scroll sync", isOn: $syncEnabled)
+        }
+        .padding(20)
+        .frame(width: 320)
     }
 }

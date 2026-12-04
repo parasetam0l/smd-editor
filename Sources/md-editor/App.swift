@@ -73,10 +73,6 @@ struct DocumentCommands: Commands {
                 .keyboardShortcut("2", modifiers: .command)
             Button("Preview") { setViewMode(.preview) }
                 .keyboardShortcut("3", modifiers: .command)
-            Divider()
-            Button("Appearance: Auto") { UserDefaults.standard.set("system", forKey: "theme") }
-            Button("Appearance: Light") { UserDefaults.standard.set("light", forKey: "theme") }
-            Button("Appearance: Dark") { UserDefaults.standard.set("dark", forKey: "theme") }
         }
         CommandGroup(after: .saveItem) {
             Button("Export as HTML…") { actions?.exportHTML() }

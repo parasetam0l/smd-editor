@@ -67,5 +67,5 @@ Scripts/                    make-app.sh (bundle), make-icon.sh (icns)
 - Visual baselines live in `Goldens/`. Regenerate one with
   `./Scripts/capture-golden.sh Goldens/<name>.png` (the app must be running
   and Screen Recording granted).
-- View modes are on ⌘1 / ⌘2 / ⌘3; appearance (Auto/Light/Dark) is in the
-  View menu and the toolbar.
+- View modes are on ⌘1 / ⌘2 / ⌘3 (View menu). Appearance and scroll sync
+  live in the settings dialog (gear button, bottom right).
