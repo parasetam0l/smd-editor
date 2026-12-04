@@ -1,0 +1,188 @@
+import SwiftUI
+import AppKit
+
+/// NSTextView-backed Markdown source editor with live syntax highlighting.
+///
+/// Highlighting is debounced and applied in place (attributes only), so typing
+/// and undo stay native. The view reports its top visible line to the
+/// `ScrollSyncController` and can be scrolled to a line by it.
+struct MarkdownSourceEditor: NSViewRepresentable {
+    @Binding var text: String
+    var theme: Theme
+    var syncController: ScrollSyncController
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(text: $text, syncController: syncController)
+    }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scrollView = NSScrollView()
+        let textView = MarkdownTextView()
+
+        textView.isRichText = false
+        textView.allowsUndo = true
+        textView.usesFontPanel = false
+        textView.isAutomaticQuoteSubstitutionEnabled = false
+        textView.isAutomaticDashSubstitutionEnabled = false
+        textView.isAutomaticTextReplacementEnabled = false
+        textView.isContinuousSpellCheckingEnabled = false
+        textView.isGrammarCheckingEnabled = false
+        textView.smartInsertDeleteEnabled = false
+        textView.font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+        textView.textContainer?.widthTracksTextView = true
+        textView.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
+        textView.isHorizontallyResizable = false
+        textView.isVerticallyResizable = true
+        textView.autoresizingMask = [.width]
+        textView.minSize = NSSize(width: 0, height: 0)
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        textView.delegate = context.coordinator
+        textView.string = text
+        textView.onEffectiveAppearanceChange = { [weak coordinator = context.coordinator] in
+            coordinator?.applyTheme()
+        }
+
+        scrollView.documentView = textView
+        scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = false
+        scrollView.autohidesScrollers = true
+        scrollView.borderType = .noBorder
+        scrollView.drawsBackground = true
+
+        // Watch scrolling so we can drive preview sync.
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            context.coordinator,
+            selector: #selector(Coordinator.contentViewBoundsDidChange(_:)),
+            name: NSView.boundsDidChangeNotification,
+            object: scrollView.contentView
+        )
+
+        context.coordinator.textView = textView
+        context.coordinator.scrollView = scrollView
+        context.coordinator.theme = theme
+        context.coordinator.applyTheme()
+        context.coordinator.scheduleHighlight(immediate: true)
+        syncController.registerEditor(textView)
+        syncController.updateText(text)
+
+        return scrollView
+    }
+
+    func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        context.coordinator.syncController = syncController
+        if let textView = context.coordinator.textView {
+            syncController.registerEditor(textView)
+        }
+
+        // Push text changes that came from outside the text view (undo via the
+        // Edit menu, programmatic edits). Typing flows the other way and is
+        // caught by the `tv.string != text` guard.
+        if let tv = context.coordinator.textView, tv.string != text {
+            tv.string = text
+            context.coordinator.scheduleHighlight(immediate: true)
+            syncController.updateText(text)
+        }
+        context.coordinator.theme = theme
+        context.coordinator.applyTheme()
+    }
+
+    // MARK: - Coordinator
+
+    @MainActor
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        private var text: Binding<String>
+        var syncController: ScrollSyncController
+        var theme: Theme = .system
+
+        weak var textView: MarkdownTextView?
+        weak var scrollView: NSScrollView?
+
+        private var highlightTask: Task<Void, Never>?
+        private var lastIsDark: Bool?
+        private var lastScrollSync = Date.distantPast
+
+        init(text: Binding<String>, syncController: ScrollSyncController) {
+            self.text = text
+            self.syncController = syncController
+        }
+
+        // MARK: NSTextViewDelegate
+
+        func textDidChange(_ notification: Notification) {
+            guard let tv = textView else { return }
+            let newText = tv.string
+            text.wrappedValue = newText
+            syncController.updateText(newText)
+            scheduleHighlight()
+        }
+
+        // MARK: Highlighting
+
+        func scheduleHighlight(immediate: Bool = false) {
+            highlightTask?.cancel()
+            let delay: UInt64 = immediate ? 0 : 100_000_000 // 100ms debounce
+            highlightTask = Task { @MainActor [weak self] in
+                if delay > 0 {
+                    try? await Task.sleep(nanoseconds: delay)
+                    if Task.isCancelled { return }
+                }
+                self?.runHighlight()
+            }
+        }
+
+        private func runHighlight() {
+            guard let tv = textView, let ts = tv.textStorage else { return }
+            let font = tv.font ?? NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+            let palette = EditorPalette.current(theme)
+            SyntaxHighlighter.highlight(ts, font: font, palette: palette)
+            tv.typingAttributes = [
+                .font: font,
+                .foregroundColor: palette.text,
+            ]
+        }
+
+        // MARK: Theme
+
+        /// Applies colors/appearance for the current theme. Re-highlights only
+        /// when light/dark actually flips, so it is cheap to call on every view
+        /// update.
+        func applyTheme() {
+            guard let tv = textView, let scrollView = scrollView else { return }
+            let palette = EditorPalette.current(theme)
+
+            tv.backgroundColor = palette.background
+            tv.insertionPointColor = palette.text
+            tv.selectedTextAttributes = [.backgroundColor: palette.selection]
+            scrollView.backgroundColor = palette.background
+            tv.appearance = theme.appearance
+            scrollView.appearance = theme.appearance
+
+            let isDark = theme.isDark
+            if isDark != lastIsDark {
+                lastIsDark = isDark
+                scheduleHighlight()
+            }
+        }
+
+        // MARK: Scroll sync
+
+        @objc func contentViewBoundsDidChange(_ notification: Notification) {
+            let now = Date()
+            guard now.timeIntervalSince(lastScrollSync) > 0.08 else { return }
+            lastScrollSync = now
+            syncController.editorScrolled()
+        }
+    }
+}
+
+/// NSTextView that reports effective-appearance changes so the editor can
+/// re-theme live when the system switches between light and dark.
+final class MarkdownTextView: NSTextView {
+    var onEffectiveAppearanceChange: (() -> Void)?
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        onEffectiveAppearanceChange?()
+    }
+}
