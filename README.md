@@ -1,28 +1,63 @@
 # sMD Editor
 
-A lightweight, fast Markdown viewer and editor for macOS. Native SwiftUI.
+A lightweight, fast Markdown editor and viewer for macOS. Native SwiftUI + AppKit — no Electron, no web runtime.
+
+![sMD Editor](Resources/AppIcon-src.png)
+
+## Features
+
+- **Three view modes** (PhpStorm-style): Source, Split, and Preview.
+- **Live syntax highlighting** in the source editor (headings, emphasis, code, links, lists, quotes; fence-aware and `snake_case`-safe).
+- **GitHub-Flavored rendering**: tables with alignment, task lists, strikethrough, fenced code, autolinks — parsed by Apple's `swift-markdown` (cmark-gfm) and rendered by our own HTML renderer.
+- **Anchor-based scroll sync** between editor and preview (toggleable), with echo suppression so the two panes never chase each other.
+- **Light / Dark / Auto themes** applied to both editor and preview; follows the system and re-themes live.
+- **Export & print**: save as standalone HTML or PDF, or print — rendered through an offscreen WebView so it works in any mode.
+- **Document workflow** from `DocumentGroup`: open/save, autosave, tabs, recent files, unsaved-changes guard.
+- **Word & character count** status bar.
+- **App icon**, document-type registration (`.md` / `.txt`), and a reproducible build.
 
 ## Build & run
 
-Requires Xcode (Swift 6+ toolchain), macOS 14+.
+Requires Xcode (Swift 6+ toolchain) and macOS 14+.
 
 ```sh
 make run    # builds "build/sMD Editor.app" and opens it
 make app    # build only
+make test   # run the renderer test suite
 ```
 
 Or open `.md` files directly — the app registers as a Markdown editor.
 
 ## Architecture
 
-- **Parsing**: [swift-markdown](https://github.com/swiftlang/swift-markdown) — Apple's binding of cmark-gfm, GitHub's reference implementation (CommonMark + GFM).
-- **Rendering**: our own AST → HTML renderer (`Sources/md-editor/Rendering/`) with inlined GitHub-style CSS (light/dark), shown in a WKWebView.
-- **Editing**: phase 3 brings a syntax-highlighted source editor with split view.
+| Layer | Implementation |
+|---|---|
+| Parsing | [`swift-markdown`](https://github.com/swiftlang/swift-markdown) — Apple's binding of cmark-gfm (CommonMark + GFM) |
+| Rendering | Own AST → HTML renderer (`Sources/md-editor/Rendering/`) with inlined GitHub-style CSS; shown in a `WKWebView` |
+| Editing | `NSTextView` wrapper (`Sources/md-editor/Editor/`) with debounced, in-place regex highlighting |
+| Sync | `ScrollSyncController` maps editor lines to `data-line` anchors in the preview |
+| Export | Offscreen `WKWebView` → `createPDF` / `printOperation`; HTML written directly |
 
-## Roadmap
+The renderer is isolated behind `PreviewPage.html(markdown:theme:)`, so the parser could be swapped without touching the UI.
 
-1. **Skeleton + documents** — app scaffold, open/save, tabs, recent files ✅
-2. **Viewer** — GFM rendering, light/dark themes, source/preview toggle
-3. **Editor** — syntax highlighting, split view, word count
-4. **Sync + export** — scroll sync, HTML/PDF export, polish
-5. **Distribution** — signed .app / DMG (optional)
+## Project layout
+
+```
+Sources/md-editor/
+  App.swift                 DocumentGroup scene + File-menu commands
+  DocumentView.swift        view modes, toolbar, status bar
+  MarkdownDocument.swift    FileDocument (open/save/autosave)
+  Theme.swift               theme + editor palette
+  Editor/                   NSTextView editor, highlighter, sync, line index
+  Rendering/                HTML renderer + preview page/CSS/sync script
+  Views/                    WKWebView preview
+  Exporting/                HTML/PDF/print
+Tests/MDEditorTests/        renderer regression tests
+Scripts/                    make-app.sh (bundle), make-icon.sh (icns)
+```
+
+## Known limits / next steps
+
+- **Signing**: the bundle is ad-hoc signed (`codesign -s -`), fine for local use. For distribution beyond this Mac, sign with a Developer ID and notarize.
+- **Find/Replace** is not wired into the menu yet (the `NSTextView` find bar is available but not exposed as a command).
+- Scroll sync is block-anchored (per top-level block), not per-line.
