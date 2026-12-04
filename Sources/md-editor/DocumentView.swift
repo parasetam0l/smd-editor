@@ -232,15 +232,9 @@ struct ViewModeSwitcher: View {
                 .help(mode.label)
             }
         }
-        .padding(2)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color(nsColor: .quaternarySystemFill))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5)
-        )
+        // No custom track/border: on macOS 26 the system already wraps toolbar
+        // controls in a liquid-glass capsule, so an extra outline reads doubled.
+        .padding(3)
     }
 }
 
