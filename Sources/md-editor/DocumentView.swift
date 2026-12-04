@@ -45,7 +45,7 @@ struct DocumentView: View {
                         .strokeBorder(cardBorder, lineWidth: 1)
                 }
                 .shadow(color: cardShadow, radius: 12, y: 4)
-                .padding(12)
+                .padding(8)
                 .background(backdropColor)
             Divider()
             statusBar
