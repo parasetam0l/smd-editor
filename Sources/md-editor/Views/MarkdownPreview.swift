@@ -52,24 +52,42 @@ struct MarkdownPreview: NSViewRepresentable {
             if markdown == lastLoadedMarkdown, theme == lastLoadedTheme, webView != nil {
                 return
             }
+            // Paint the themed backing color immediately so a recreated web
+            // view never flashes white (dark mode) while the page loads.
+            webView?.underPageBackgroundColor = EditorPalette.current(theme).background
+
+            // First load is immediate; later edits are debounced.
+            let isFirstLoad = lastLoadedMarkdown == nil
             renderTask?.cancel()
+            let delay: UInt64 = isFirstLoad ? 0 : 120_000_000
             renderTask = Task { @MainActor [weak self] in
-                // Let typing settle before rebuilding the page.
-                try? await Task.sleep(nanoseconds: 120_000_000)
-                guard !Task.isCancelled else { return }
+                if delay > 0 {
+                    try? await Task.sleep(nanoseconds: delay)
+                    if Task.isCancelled { return }
+                }
                 self?.render(markdown: markdown, baseURL: baseURL, theme: theme)
             }
         }
 
         private func render(markdown: String, baseURL: URL?, theme: Theme) {
             guard let webView else { return }
+            let isFirstLoad = lastLoadedMarkdown == nil
             lastLoadedMarkdown = markdown
             lastLoadedTheme = theme
+
+            let load = {
+                _ = webView.loadHTMLString(PreviewPage.html(markdown: markdown, theme: theme), baseURL: baseURL)
+            }
+
+            if isFirstLoad {
+                load()
+                return
+            }
             // Remember where the reader is so we can restore it after the swap.
             webView.evaluateJavaScript("document.documentElement.scrollTop") { [weak self] result, _ in
                 Task { @MainActor in
                     self?.scrollYToRestore = (result as? NSNumber).map { CGFloat($0.doubleValue) }
-                    webView.loadHTMLString(PreviewPage.html(markdown: markdown, theme: theme), baseURL: baseURL)
+                    load()
                 }
             }
         }
