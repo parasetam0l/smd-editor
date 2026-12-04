@@ -23,10 +23,10 @@ let radius = S * 0.2237
 let squircle = NSBezierPath(roundedRect: canvas, xRadius: radius, yRadius: radius)
 squircle.addClip()
 
-// Smooth diagonal gradient (indigo -> violet).
+// Smooth diagonal gradient (blue -> deep blue).
 NSGradient(colors: [
-    NSColor(srgbRed: 0.32, green: 0.35, blue: 0.86, alpha: 1),
-    NSColor(srgbRed: 0.56, green: 0.31, blue: 0.90, alpha: 1),
+    NSColor(srgbRed: 0.22, green: 0.48, blue: 0.98, alpha: 1),
+    NSColor(srgbRed: 0.08, green: 0.28, blue: 0.82, alpha: 1),
 ])!.draw(in: canvas, angle: -50)
 
 // Soft top sheen over the TOP half only, fading to 0 exactly at the join
@@ -37,12 +37,12 @@ NSGradient(colors: [
 ])!.draw(in: CGRect(x: 0, y: S * 0.5, width: S, height: S * 0.5), angle: 90)
 
 // Wordmark "sMD" + down arrow, centered as a group.
-let fontSize: CGFloat = 320
+let fontSize: CGFloat = 360
 let baseDesc = NSFont.systemFont(ofSize: fontSize, weight: .bold).fontDescriptor
 let font = NSFont(descriptor: baseDesc.withDesign(.rounded) ?? baseDesc, size: fontSize)
     ?? NSFont.systemFont(ofSize: fontSize, weight: .bold)
 
-let text = "sMD" as NSString
+let text = "sM" as NSString
 let textAttrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.white]
 let textSize = text.size(withAttributes: textAttrs)
 
