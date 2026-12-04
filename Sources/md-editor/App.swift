@@ -74,6 +74,10 @@ struct DocumentCommands: Commands {
             Button("Preview") { setViewMode(.preview) }
                 .keyboardShortcut("3", modifiers: .command)
         }
+        CommandGroup(after: .appSettings) {
+            Button("Settings…") { actions?.openSettings() }
+                .keyboardShortcut(",", modifiers: .command)
+        }
         CommandGroup(after: .saveItem) {
             Button("Export as HTML…") { actions?.exportHTML() }
                 .keyboardShortcut("e", modifiers: [.command, .shift])

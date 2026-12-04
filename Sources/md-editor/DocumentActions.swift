@@ -7,6 +7,7 @@ struct DocumentActions {
     var exportHTML: () -> Void
     var exportPDF: () -> Void
     var printDoc: () -> Void
+    var openSettings: () -> Void
 }
 
 private struct DocumentActionsKey: FocusedValueKey {

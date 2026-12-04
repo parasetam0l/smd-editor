@@ -119,7 +119,8 @@ struct DocumentView: View {
         DocumentActions(
             exportHTML: exportHTML,
             exportPDF: exportPDF,
-            printDoc: printDoc
+            printDoc: printDoc,
+            openSettings: { showSettings = true }
         )
     }
 
@@ -243,32 +244,56 @@ struct ViewModeSwitcher: View {
     }
 }
 
-/// Small settings dialog: appearance and scroll sync.
+/// Settings pane: appearance and scroll sync, in the native grouped form.
 struct SettingsView: View {
     @Binding var theme: Theme
     @Binding var syncEnabled: Bool
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text("Settings")
-                .font(.headline)
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Appearance")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Picker("Appearance", selection: $theme) {
-                    ForEach(Theme.allCases) { option in
-                        Label(option.label, systemImage: option.systemImage).tag(option)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+        VStack(spacing: 0) {
+            HStack {
+                Text("Settings")
+                    .font(.headline)
+                Spacer()
             }
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+            .padding(.bottom, 4)
 
-            Toggle("Scroll sync", isOn: $syncEnabled)
+            Form {
+                Section {
+                    Picker("Theme", selection: $theme) {
+                        ForEach(Theme.allCases) { option in
+                            Label(option.label, systemImage: option.systemImage).tag(option)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                } header: {
+                    Text("Appearance")
+                } footer: {
+                    Text("Auto follows the system appearance.")
+                }
+
+                Section {
+                    Toggle("Keep editor and preview scroll positions in sync", isOn: $syncEnabled)
+                } header: {
+                    Text("Editing")
+                }
+            }
+            .formStyle(.grouped)
+
+            Divider()
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
         }
-        .padding(20)
-        .frame(width: 320)
+        .frame(width: 440)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
