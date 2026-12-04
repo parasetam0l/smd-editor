@@ -21,11 +21,17 @@ struct MDEditorApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
-        MainActor.assumeIsolated { AppDelegate.markAllWindowsNonRestorable() }
+        MainActor.assumeIsolated {
+            AppDelegate.markAllWindowsNonRestorable()
+            AppDelegate.configureWindowChrome()
+        }
         NotificationCenter.default.addObserver(
             forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
         ) { _ in
-            Task { @MainActor in AppDelegate.markKeyWindowNonRestorable() }
+            Task { @MainActor in
+                AppDelegate.markKeyWindowNonRestorable()
+                AppDelegate.configureWindowChrome()
+            }
         }
         // DocumentGroup also opens a blank "Untitled" window at launch; when a
         // real document window is present, drop the stray empty one.
@@ -47,6 +53,30 @@ private extension AppDelegate {
     }
 
 
+
+    /// Non-opaque window with a transparent, full-size titlebar so the
+    /// FrostedBackground material shows through everywhere, including under
+    /// the toolbar (liquid-glass look).
+    static func configureWindowChrome() {
+        for window in NSApp.windows {
+            window.titlebarAppearsTransparent = true
+            window.styleMask.insert(.fullSizeContentView)
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            guard let content = window.contentView,
+                  !(content is NSVisualEffectView) else { continue }
+            // Wrap the whole content (incl. under the titlebar) in a frosted
+            // material so the glass is uniform across the window.
+            let effect = NSVisualEffectView(frame: content.frame)
+            effect.material = .windowBackground
+            effect.blendingMode = .behindWindow
+            effect.state = .active
+            effect.autoresizingMask = [.width, .height]
+            content.autoresizingMask = [.width, .height]
+            window.contentView = effect
+            effect.addSubview(content)
+        }
+    }
 
     static func closeStrayUntitledWindowIfNeeded() {
         guard NSApp.windows.contains(where: { $0.title != "Untitled" }) else { return }

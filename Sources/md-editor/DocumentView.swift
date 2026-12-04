@@ -46,7 +46,6 @@ struct DocumentView: View {
                 }
                 .shadow(color: cardShadow, radius: 12, y: 4)
                 .padding(8)
-                .background(backdropColor)
             Divider()
             statusBar
         }
@@ -192,12 +191,6 @@ struct DocumentView: View {
     }
 
     // MARK: - Chrome colors
-
-    @MainActor private var backdropColor: Color {
-        theme.isDark
-            ? Color(.sRGB, red: 0.055, green: 0.055, blue: 0.070, opacity: 1)
-            : Color(.sRGB, red: 0.90, green: 0.90, blue: 0.92, opacity: 1)
-    }
 
     @MainActor private var cardBorder: Color {
         theme.isDark
