@@ -56,24 +56,7 @@ struct DocumentView: View {
         .onChange(of: theme) { _, newValue in NSApp.appearance = newValue.appearance }
         .focusedValue(\.documentActions, documentActions)
         .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                Menu {
-                    ForEach(Theme.allCases) { option in
-                        Button { theme = option } label: {
-                            Label(option.label, systemImage: option.systemImage)
-                        }
-                    }
-                } label: {
-                    Image(systemName: theme.systemImage)
-                }
-                .help("Appearance")
-
-                Button(action: { syncController.isEnabled.toggle() }) {
-                    Label("Scroll sync", systemImage: "arrow.triangle.2.circlepath")
-                }
-                .help(syncController.isEnabled ? "Scroll sync: on" : "Scroll sync: off")
-                .foregroundStyle(syncController.isEnabled ? Color.accentColor : Color.secondary)
-
+            ToolbarItem(placement: .primaryAction) {
                 ViewModeSwitcher(selection: $viewMode)
             }
         }
@@ -165,6 +148,15 @@ struct DocumentView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
+
+            // Scroll-sync toggle lives here (bottom right) as a small control.
+            Button(action: { syncController.isEnabled.toggle() }) {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.caption)
+            }
+            .buttonStyle(.borderless)
+            .help(syncController.isEnabled ? "Scroll sync: on" : "Scroll sync: off")
+            .foregroundStyle(syncController.isEnabled ? Color.accentColor : Color.secondary)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 5)
