@@ -56,9 +56,6 @@ struct DocumentView: View {
         .onChange(of: theme) { _, newValue in NSApp.appearance = newValue.appearance }
         .focusedValue(\.documentActions, documentActions)
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                ViewModeSwitcher(selection: $viewMode)
-            }
             ToolbarItemGroup(placement: .primaryAction) {
                 Menu {
                     ForEach(Theme.allCases) { option in
@@ -77,14 +74,7 @@ struct DocumentView: View {
                 .help(syncController.isEnabled ? "Scroll sync: on" : "Scroll sync: off")
                 .foregroundStyle(syncController.isEnabled ? Color.accentColor : Color.secondary)
 
-                Menu {
-                    Button("Export as HTML…") { exportHTML() }
-                    Button("Export as PDF…") { exportPDF() }
-                    Divider()
-                    Button("Print…") { printDoc() }
-                } label: {
-                    Label("Export", systemImage: "square.and.arrow.up")
-                }
+                ViewModeSwitcher(selection: $viewMode)
             }
         }
     }
