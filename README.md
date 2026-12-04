@@ -62,6 +62,18 @@ Scripts/                    make-app.sh (bundle), make-icon.sh (icns)
 - **Find/Replace** is not wired into the menu yet (the `NSTextView` find bar is available but not exposed as a command).
 - Scroll sync is block-anchored (per top-level block), not per-line.
 
+## Quick Look & default viewer
+
+- A Quick Look preview extension lives in `QuickLookExtension/` (a data-based
+  `QLPreviewProvider` that renders `.md` to HTML with the shared renderer).
+  Generate its Xcode project with `xcodegen generate`, build it, then embed and
+  sign it into the app with `./Scripts/make-quicklook.sh`.
+- Quick Look only loads preview extensions from an installed app (e.g.
+  `/Applications`); enable it in System Settings > Login Items & Extensions if
+  macOS prompts.
+- On first launch the app asks once to become the default `.md` viewer; macOS
+  requires the user to confirm via Get Info > Open With > Change All.
+
 ## Development
 
 - Visual baselines live in `Goldens/`. Regenerate one with
