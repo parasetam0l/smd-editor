@@ -64,7 +64,9 @@ struct DocumentCommands: Commands {
     }
 
     var body: some Commands {
-        CommandMenu("View") {
+        // Merge into the system's existing View menu instead of adding a second
+        // "View" menu of our own.
+        CommandGroup(after: .toolbar) {
             Button("Source") { setViewMode(.source) }
                 .keyboardShortcut("1", modifiers: .command)
             Button("Split") { setViewMode(.split) }
