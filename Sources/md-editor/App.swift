@@ -59,7 +59,23 @@ private extension AppDelegate {
 struct DocumentCommands: Commands {
     @FocusedValue(\.documentActions) private var actions
 
+    private func setViewMode(_ mode: ViewMode) {
+        UserDefaults.standard.set(mode.rawValue, forKey: "viewMode")
+    }
+
     var body: some Commands {
+        CommandMenu("View") {
+            Button("Source") { setViewMode(.source) }
+                .keyboardShortcut("1", modifiers: .command)
+            Button("Split") { setViewMode(.split) }
+                .keyboardShortcut("2", modifiers: .command)
+            Button("Preview") { setViewMode(.preview) }
+                .keyboardShortcut("3", modifiers: .command)
+            Divider()
+            Button("Appearance: Auto") { UserDefaults.standard.set("system", forKey: "theme") }
+            Button("Appearance: Light") { UserDefaults.standard.set("light", forKey: "theme") }
+            Button("Appearance: Dark") { UserDefaults.standard.set("dark", forKey: "theme") }
+        }
         CommandGroup(after: .saveItem) {
             Button("Export as HTML…") { actions?.exportHTML() }
                 .keyboardShortcut("e", modifiers: [.command, .shift])

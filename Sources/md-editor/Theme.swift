@@ -70,7 +70,7 @@ struct EditorPalette {
         text: NSColor(srgbRed: 0.13, green: 0.15, blue: 0.17, alpha: 1),
         heading: NSColor(srgbRed: 0.05, green: 0.31, blue: 0.61, alpha: 1),
         markup: NSColor(srgbRed: 0.55, green: 0.58, blue: 0.62, alpha: 1),
-        codeText: NSColor(srgbRed: 0.72, green: 0.20, blue: 0.30, alpha: 1),
+        codeText: NSColor(srgbRed: 0.70, green: 0.29, blue: 0.25, alpha: 1),
         codeBackground: NSColor(srgbRed: 0.95, green: 0.96, blue: 0.97, alpha: 1),
         link: NSColor(srgbRed: 0.00, green: 0.38, blue: 0.75, alpha: 1),
         quote: NSColor(srgbRed: 0.40, green: 0.45, blue: 0.50, alpha: 1),
@@ -79,15 +79,15 @@ struct EditorPalette {
     )
 
     static let dark = EditorPalette(
-        background: NSColor(srgbRed: 0.06, green: 0.07, blue: 0.09, alpha: 1),
+        background: NSColor(srgbRed: 0.090, green: 0.090, blue: 0.110, alpha: 1),
         text: NSColor(srgbRed: 0.89, green: 0.92, blue: 0.95, alpha: 1),
-        heading: NSColor(srgbRed: 0.45, green: 0.70, blue: 1.00, alpha: 1),
-        markup: NSColor(srgbRed: 0.50, green: 0.55, blue: 0.60, alpha: 1),
-        codeText: NSColor(srgbRed: 0.95, green: 0.55, blue: 0.60, alpha: 1),
-        codeBackground: NSColor(srgbRed: 0.11, green: 0.13, blue: 0.16, alpha: 1),
-        link: NSColor(srgbRed: 0.42, green: 0.70, blue: 1.00, alpha: 1),
+        heading: NSColor(srgbRed: 0.55, green: 0.72, blue: 0.95, alpha: 1),
+        markup: NSColor(srgbRed: 0.52, green: 0.57, blue: 0.63, alpha: 1),
+        codeText: NSColor(srgbRed: 0.87, green: 0.70, blue: 0.47, alpha: 1),
+        codeBackground: NSColor(srgbRed: 0.12, green: 0.12, blue: 0.15, alpha: 1),
+        link: NSColor(srgbRed: 0.47, green: 0.68, blue: 0.92, alpha: 1),
         quote: NSColor(srgbRed: 0.60, green: 0.65, blue: 0.70, alpha: 1),
-        listMarker: NSColor(srgbRed: 0.42, green: 0.70, blue: 1.00, alpha: 1),
+        listMarker: NSColor(srgbRed: 0.47, green: 0.68, blue: 0.92, alpha: 1),
         selection: NSColor(srgbRed: 0.25, green: 0.40, blue: 0.60, alpha: 0.6)
     )
 }

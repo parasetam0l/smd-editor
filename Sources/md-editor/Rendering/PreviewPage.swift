@@ -41,48 +41,48 @@ enum PreviewPage {
 
 :root {
   color-scheme: light dark;
-  --bg: #ffffff;
+  --bg: #fcfcfd;
   --fg: #1f2328;
   --muted: #59636e;
   --link: #0969da;
   --border: #d1d9e0;
   --divider: #d8dee4;
-  --surface: #f6f8fa;
+  --surface: #f4f4f7;
   --code-bg: rgba(175, 184, 193, 0.2);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0d1117;
+    --bg: #1b1b21;
     --fg: #e6edf3;
     --muted: #9198a1;
     --link: #4493f8;
-    --border: #3d444d;
-    --divider: #3d444d;
-    --surface: #151b23;
-    --code-bg: rgba(110, 118, 129, 0.4);
+    --border: #3a3a44;
+    --divider: #3a3a44;
+    --surface: #23232b;
+    --code-bg: rgba(140, 145, 155, 0.25);
   }
 }
 
 :root[data-theme="dark"] {
-  --bg: #0d1117;
+  --bg: #1b1b21;
   --fg: #e6edf3;
   --muted: #9198a1;
   --link: #4493f8;
-  --border: #3d444d;
-  --divider: #3d444d;
-  --surface: #151b23;
-  --code-bg: rgba(110, 118, 129, 0.4);
+  --border: #3a3a44;
+  --divider: #3a3a44;
+  --surface: #23232b;
+  --code-bg: rgba(140, 145, 155, 0.25);
 }
 
 :root[data-theme="light"] {
-  --bg: #ffffff;
+  --bg: #fcfcfd;
   --fg: #1f2328;
   --muted: #59636e;
   --link: #0969da;
   --border: #d1d9e0;
   --divider: #d8dee4;
-  --surface: #f6f8fa;
+  --surface: #f4f4f7;
   --code-bg: rgba(175, 184, 193, 0.2);
 }
 

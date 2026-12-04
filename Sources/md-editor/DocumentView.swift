@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 /// How the document pane presents the file, PhpStorm-style.
 enum ViewMode: String, CaseIterable, Identifiable {
@@ -40,34 +41,35 @@ struct DocumentView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(.separator, lineWidth: 1)
+                        .strokeBorder(cardBorder, lineWidth: 1)
                 }
-                .padding(10)
-                .background(Color(nsColor: .windowBackgroundColor))
+                .shadow(color: cardShadow, radius: 12, y: 4)
+                .padding(12)
+                .background(backdropColor)
             Divider()
             statusBar
         }
         .frame(minWidth: 480, minHeight: 320)
+        // Force the whole window (titlebar, toolbar, status bar) to the chosen
+        // appearance, not just the panes, so a forced light/dark theme is coherent.
+        .onAppear { NSApp.appearance = theme.appearance }
+        .onChange(of: theme) { _, newValue in NSApp.appearance = newValue.appearance }
         .focusedValue(\.documentActions, documentActions)
         .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Picker("View", selection: $viewMode) {
-                    ForEach(ViewMode.allCases) { mode in
-                        Image(systemName: mode.systemImage)
-                            .help(mode.label)
-                            .tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
+            ToolbarItem(placement: .principal) {
+                ViewModeSwitcher(selection: $viewMode)
             }
             ToolbarItemGroup(placement: .primaryAction) {
-                Picker("Theme", selection: $theme) {
-                    ForEach(Theme.allCases) { theme in
-                        Label(theme.label, systemImage: theme.systemImage).tag(theme)
+                Menu {
+                    ForEach(Theme.allCases) { option in
+                        Button { theme = option } label: {
+                            Label(option.label, systemImage: option.systemImage)
+                        }
                     }
+                } label: {
+                    Image(systemName: theme.systemImage)
                 }
-                .pickerStyle(.menu)
-                .frame(width: 118)
+                .help("Appearance")
 
                 Button(action: { syncController.isEnabled.toggle() }) {
                     Label("Scroll sync", systemImage: "arrow.triangle.2.circlepath")
@@ -150,7 +152,7 @@ struct DocumentView: View {
             Spacer()
             Text(fileLabel)
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
@@ -172,5 +174,62 @@ struct DocumentView: View {
         // Plain integers: locale grouping renders 1122 as "1.122" in some
         // locales, which reads like a decimal in a count.
         return "\(words) words · \(characters) characters · \(lines) lines"
+    }
+
+    // MARK: - Chrome colors
+
+    @MainActor private var backdropColor: Color {
+        theme.isDark
+            ? Color(.sRGB, red: 0.055, green: 0.055, blue: 0.070, opacity: 1)
+            : Color(.sRGB, red: 0.90, green: 0.90, blue: 0.92, opacity: 1)
+    }
+
+    @MainActor private var cardBorder: Color {
+        theme.isDark
+            ? Color(.sRGB, red: 0.22, green: 0.22, blue: 0.27, opacity: 1)
+            : Color(.sRGB, red: 0.80, green: 0.80, blue: 0.84, opacity: 1)
+    }
+
+    @MainActor private var cardShadow: Color {
+        theme.isDark ? .black.opacity(0.45) : .black.opacity(0.12)
+    }
+}
+
+/// A clear three-segment view-mode control. The toolbar's built-in segmented
+/// picker renders its unselected segments almost invisibly, so this draws the
+/// track, the selected pill, and the glyphs itself.
+struct ViewModeSwitcher: View {
+    @Binding var selection: ViewMode
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(ViewMode.allCases) { mode in
+                Button {
+                    selection = mode
+                } label: {
+                    Image(systemName: mode.systemImage)
+                        .frame(width: 36, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(selection == mode ? Color.primary : Color.secondary)
+                .background {
+                    if selection == mode {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(Color.accentColor.opacity(0.18))
+                    }
+                }
+                .help(mode.label)
+            }
+        }
+        .padding(2)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color(nsColor: .quaternarySystemFill))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5)
+        )
     }
 }
