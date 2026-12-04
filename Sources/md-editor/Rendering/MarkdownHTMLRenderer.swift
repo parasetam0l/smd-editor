@@ -7,7 +7,10 @@ import Markdown
 /// plain text (losing inline formatting), emits no heading anchors, and does
 /// not escape text or code content. This renderer keeps the same GFM coverage
 /// — tables with alignment, task lists, strikethrough — and fixes those gaps.
-/// The output is styled by `PreviewPage.stylesheet`.
+///
+/// Top-level blocks also get a `data-line` attribute (their source line) so the
+/// preview can be scroll-synced to the editor. The output is styled by
+/// `PreviewPage.stylesheet`.
 struct MarkdownHTMLRenderer {
     private var output = ""
     private var headingSlugs: [String: Int] = [:]
@@ -19,43 +22,47 @@ struct MarkdownHTMLRenderer {
 
     static func renderFragment(of document: Document) -> String {
         var renderer = MarkdownHTMLRenderer()
-        renderer.renderChildren(document)
+        for child in document.children {
+            renderer.render(child, topLevel: true)
+        }
         return renderer.output
     }
 
     // MARK: - Dispatch
 
-    private mutating func render(_ markup: Markup) {
+    private mutating func render(_ markup: Markup, topLevel: Bool = false) {
         switch markup {
         // MARK: Blocks
 
         case let heading as Heading:
-            output += "<h\(heading.level) id=\"\(uniqueSlug(for: heading.plainText))\">"
+            output += "<h\(heading.level) id=\"\(uniqueSlug(for: heading.plainText))\"\(dataLine(heading, topLevel))>"
             renderChildren(heading)
             output += "</h\(heading.level)>\n"
 
         case let codeBlock as CodeBlock:
+            let languageAttr: String
             if let language = codeBlock.language, !language.isEmpty {
-                output += "<pre><code class=\"language-\(escapeAttribute(language))\">"
+                languageAttr = " class=\"language-\(escapeAttribute(language))\""
             } else {
-                output += "<pre><code>"
+                languageAttr = ""
             }
+            output += "<pre\(dataLine(codeBlock, topLevel))><code\(languageAttr)>"
             output += escape(codeBlock.code)
             output += "</code></pre>\n"
 
         case let blockQuote as BlockQuote:
-            output += "<blockquote>\n"
+            output += "<blockquote\(dataLine(blockQuote, topLevel))>\n"
             renderChildren(blockQuote)
             output += "</blockquote>\n"
 
         case is UnorderedList:
-            output += "<ul>\n"
+            output += "<ul\(dataLine(markup, topLevel))>\n"
             renderChildren(markup)
             output += "</ul>\n"
 
         case let orderedList as OrderedList:
             let start = orderedList.startIndex == 1 ? "" : " start=\"\(orderedList.startIndex)\""
-            output += "<ol\(start)>\n"
+            output += "<ol\(start)\(dataLine(orderedList, topLevel))>\n"
             renderChildren(orderedList)
             output += "</ol>\n"
 
@@ -77,7 +84,7 @@ struct MarkdownHTMLRenderer {
 
         case let table as Table:
             columnAlignments = table.columnAlignments
-            output += "<table>\n"
+            output += "<table\(dataLine(table, topLevel))>\n"
             renderChildren(table)
             output += "</table>\n"
             columnAlignments = []
@@ -108,10 +115,10 @@ struct MarkdownHTMLRenderer {
             output += htmlBlock.rawHTML
 
         case is ThematicBreak:
-            output += "<hr />\n"
+            output += "<hr\(dataLine(markup, topLevel)) />\n"
 
         case let paragraph as Paragraph:
-            output += "<p>"
+            output += "<p\(dataLine(paragraph, topLevel))>"
             renderChildren(paragraph)
             output += "</p>\n"
 
@@ -217,6 +224,13 @@ struct MarkdownHTMLRenderer {
     }
 
     // MARK: - Helpers
+
+    /// ` data-line="N"` for top-level blocks, so the preview can scroll-sync.
+    /// Empty for nested blocks or when source positions are unavailable.
+    private func dataLine(_ markup: Markup, _ topLevel: Bool) -> String {
+        guard topLevel, let line = markup.range?.lowerBound.line else { return "" }
+        return " data-line=\"\(line)\""
+    }
 
     /// GitHub-style heading slug, deduplicated across the document.
     private mutating func uniqueSlug(for text: String) -> String {

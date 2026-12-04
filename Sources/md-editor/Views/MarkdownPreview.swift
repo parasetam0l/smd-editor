@@ -3,18 +3,34 @@ import WebKit
 
 /// WKWebView-backed markdown preview.
 ///
-/// Re-renders are debounced so typing stays smooth, and the scroll position
-/// is preserved across re-renders so the view doesn't jump to the top.
+/// Re-renders are debounced so typing stays smooth, the scroll position is
+/// preserved across re-renders, and an inline script bridges scroll position
+/// with the source editor via `data-line` anchors (see `ScrollSyncController`).
 struct MarkdownPreview: NSViewRepresentable {
     var markdown: String
     var baseURL: URL?
+    var theme: Theme = .system
+    var syncController: ScrollSyncController?
 
     func makeNSView(context: Context) -> WKWebView {
-        context.coordinator.makeWebView()
+        let configuration = WKWebViewConfiguration()
+        let contentController = WKUserContentController()
+        contentController.add(context.coordinator, name: "smd")
+        configuration.userContentController = contentController
+
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.navigationDelegate = context.coordinator
+        context.coordinator.webView = webView
+        context.coordinator.syncController = syncController
+        syncController?.webView = webView
+        context.coordinator.scheduleRender(markdown: markdown, baseURL: baseURL, theme: theme)
+        return webView
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
-        context.coordinator.scheduleRender(markdown: markdown, baseURL: baseURL)
+        context.coordinator.syncController = syncController
+        syncController?.webView = webView
+        context.coordinator.scheduleRender(markdown: markdown, baseURL: baseURL, theme: theme)
     }
 
     func makeCoordinator() -> Coordinator {
@@ -22,35 +38,38 @@ struct MarkdownPreview: NSViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, WKNavigationDelegate {
-        private weak var webView: WKWebView?
+    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+        weak var webView: WKWebView?
+        var syncController: ScrollSyncController?
+
         private var renderTask: Task<Void, Never>?
         private var scrollYToRestore: CGFloat?
+        private var lastLoadedMarkdown: String?
+        private var lastLoadedTheme: Theme?
 
-        func makeWebView() -> WKWebView {
-            let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
-            webView.navigationDelegate = self
-            self.webView = webView
-            return webView
-        }
-
-        func scheduleRender(markdown: String, baseURL: URL?) {
+        func scheduleRender(markdown: String, baseURL: URL?, theme: Theme) {
+            // Skip redundant work when neither content nor theme changed.
+            if markdown == lastLoadedMarkdown, theme == lastLoadedTheme, webView != nil {
+                return
+            }
             renderTask?.cancel()
             renderTask = Task { @MainActor [weak self] in
                 // Let typing settle before rebuilding the page.
                 try? await Task.sleep(nanoseconds: 120_000_000)
                 guard !Task.isCancelled else { return }
-                self?.render(markdown: markdown, baseURL: baseURL)
+                self?.render(markdown: markdown, baseURL: baseURL, theme: theme)
             }
         }
 
-        private func render(markdown: String, baseURL: URL?) {
+        private func render(markdown: String, baseURL: URL?, theme: Theme) {
             guard let webView else { return }
+            lastLoadedMarkdown = markdown
+            lastLoadedTheme = theme
             // Remember where the reader is so we can restore it after the swap.
             webView.evaluateJavaScript("document.documentElement.scrollTop") { [weak self] result, _ in
                 Task { @MainActor in
                     self?.scrollYToRestore = (result as? NSNumber).map { CGFloat($0.doubleValue) }
-                    webView.loadHTMLString(PreviewPage.html(markdown: markdown), baseURL: baseURL)
+                    webView.loadHTMLString(PreviewPage.html(markdown: markdown, theme: theme), baseURL: baseURL)
                 }
             }
         }
@@ -58,8 +77,24 @@ struct MarkdownPreview: NSViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             guard let y = scrollYToRestore, y > 0 else { return }
             scrollYToRestore = nil
+            // Restoring scroll fires the page's scroll listener; keep that from
+            // bouncing back into the editor.
+            syncController?.suppressEcho(for: 0.5)
             webView.evaluateJavaScript("window.scrollTo(0, \(y))")
         }
+
+        // MARK: WKScriptMessageHandler
+
+        func userContentController(_ userContentController: WKUserContentController,
+                                   didReceive message: WKScriptMessage) {
+            guard message.name == "smd",
+                  let body = message.body as? [String: Any],
+                  body["type"] as? String == "scroll",
+                  let line = body["line"] as? Int else { return }
+            syncController?.previewScrolled(toLine: line)
+        }
+
+        // MARK: Link handling
 
         // Open links in the default browser; keep in-page anchors inside the preview.
         func webView(_ webView: WKWebView,

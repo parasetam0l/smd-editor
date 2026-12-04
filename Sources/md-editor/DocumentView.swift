@@ -31,6 +31,7 @@ struct DocumentView: View {
     var fileURL: URL?
 
     @AppStorage("viewMode") private var viewMode: ViewMode = .split
+    @AppStorage("theme") private var theme: Theme = .system
     @StateObject private var syncController = ScrollSyncController()
 
     var body: some View {
@@ -40,6 +41,7 @@ struct DocumentView: View {
             statusBar
         }
         .frame(minWidth: 480, minHeight: 320)
+        .focusedValue(\.documentActions, documentActions)
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Picker("View", selection: $viewMode) {
@@ -50,6 +52,30 @@ struct DocumentView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+            }
+            ToolbarItemGroup(placement: .primaryAction) {
+                Picker("Theme", selection: $theme) {
+                    ForEach(Theme.allCases) { theme in
+                        Label(theme.label, systemImage: theme.systemImage).tag(theme)
+                    }
+                }
+                .pickerStyle(.menu)
+                .frame(width: 118)
+
+                Button(action: { syncController.isEnabled.toggle() }) {
+                    Label("Scroll sync", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .help(syncController.isEnabled ? "Scroll sync: on" : "Scroll sync: off")
+                .foregroundStyle(syncController.isEnabled ? Color.accentColor : Color.secondary)
+
+                Menu {
+                    Button("Export as HTML…") { exportHTML() }
+                    Button("Export as PDF…") { exportPDF() }
+                    Divider()
+                    Button("Print…") { printDoc() }
+                } label: {
+                    Label("Export", systemImage: "square.and.arrow.up")
+                }
             }
         }
     }
@@ -74,11 +100,37 @@ struct DocumentView: View {
     }
 
     private var sourceEditor: some View {
-        MarkdownSourceEditor(text: $document.text, theme: .system, syncController: syncController)
+        MarkdownSourceEditor(text: $document.text, theme: theme, syncController: syncController)
     }
 
     private var preview: some View {
-        MarkdownPreview(markdown: document.text, baseURL: fileURL)
+        MarkdownPreview(markdown: document.text, baseURL: fileURL, theme: theme, syncController: syncController)
+    }
+
+    // MARK: - Actions
+
+    private var documentActions: DocumentActions {
+        DocumentActions(
+            exportHTML: exportHTML,
+            exportPDF: exportPDF,
+            printDoc: printDoc
+        )
+    }
+
+    private func exportHTML() {
+        Exporter.exportHTML(markdown: document.text, theme: theme, suggestedName: baseName)
+    }
+
+    private func exportPDF() {
+        Exporter.exportPDF(markdown: document.text, theme: theme, suggestedName: baseName)
+    }
+
+    private func printDoc() {
+        Exporter.print(markdown: document.text, theme: theme)
+    }
+
+    private var baseName: String {
+        fileURL?.deletingPathExtension().lastPathComponent ?? "document"
     }
 
     // MARK: - Status bar
@@ -99,10 +151,10 @@ struct DocumentView: View {
         let text = document.text
         let words = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
         let characters = text.count
-        let wf = NumberFormatter()
-        wf.numberStyle = .decimal
-        let w = wf.string(from: NSNumber(value: words)) ?? "\(words)"
-        let c = wf.string(from: NSNumber(value: characters)) ?? "\(characters)"
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        let w = formatter.string(from: NSNumber(value: words)) ?? "\(words)"
+        let c = formatter.string(from: NSNumber(value: characters)) ?? "\(characters)"
         return "\(w) words · \(c) characters"
     }
 }

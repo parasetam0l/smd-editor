@@ -9,7 +9,7 @@ import Testing
 
 @Test func headingKeepsInlineFormattingAndGetsAnId() {
     let html = render("## A *fancy* **heading**")
-    #expect(html.contains(#"<h2 id="a-fancy-heading">A <em>fancy</em> <strong>heading</strong></h2>"#))
+    #expect(html.contains(#"<h2 id="a-fancy-heading" data-line="1">A <em>fancy</em> <strong>heading</strong></h2>"#))
 }
 
 @Test func textAndCodeAreEscaped() {
@@ -43,8 +43,18 @@ import Testing
 
 @Test func duplicateHeadingSlugsAreDeduplicated() {
     let html = render("# Same\n\n# Same")
-    #expect(html.contains(#"<h1 id="same">"#))
-    #expect(html.contains(#"<h1 id="same-1">"#))
+    #expect(html.contains(#"<h1 id="same" data-line="1">"#))
+    #expect(html.contains(#"<h1 id="same-1" data-line="3">"#))
+}
+
+@Test func topLevelBlocksGetSourceLineAnchors() {
+    // "# Title" on line 1, blank line 2, "Some text." on line 3, blank 4, list on 5.
+    let html = render("# Title\n\nSome text.\n\n- item")
+    #expect(html.contains(#"<h1 id="title" data-line="1">"#))
+    #expect(html.contains(#"<p data-line="3">"#))
+    #expect(html.contains(#"<ul data-line="5">"#))
+    // Nested blocks must NOT carry anchors (only top-level ones do).
+    #expect(!html.contains(#"<li data-line="#))
 }
 
 private func render(_ markdown: String) -> String {

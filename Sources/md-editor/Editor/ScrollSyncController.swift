@@ -5,9 +5,11 @@ import WebKit
 ///
 /// Sync is anchor-based: rendered top-level blocks carry a `data-line`
 /// attribute (their source line), so we map the editor's top visible line to a
-/// preview block and vice versa — not just proportional scrolling. A short
-/// suppression window after each programmatic scroll prevents echo loops
-/// between the two panes.
+/// preview block and vice versa — not just proportional scrolling.
+///
+/// Echo prevention uses two independent windows. When we scroll one pane
+/// programmatically we only suppress echoes *from the other pane*, so actively
+/// scrolling one side is never throttled by its own sync.
 @MainActor
 final class ScrollSyncController: ObservableObject {
     /// Whether scroll sync is currently active. Toggled from the toolbar.
@@ -18,9 +20,10 @@ final class ScrollSyncController: ObservableObject {
 
     private(set) var lineIndex = LineIndex("")
 
-    /// Until this date, ignore sync requests coming from the "other" pane
-    /// (they are echoes of a scroll we just caused).
-    private var suppressUntil = Date.distantPast
+    /// Until these dates, ignore sync requests originating from that pane
+    /// (they are echoes of a scroll we just caused programmatically).
+    private var editorEchoUntil = Date.distantPast
+    private var previewEchoUntil = Date.distantPast
 
     // MARK: - Editor side
 
@@ -35,9 +38,9 @@ final class ScrollSyncController: ObservableObject {
 
     /// Called (throttled) when the user scrolls the editor.
     func editorScrolled() {
-        guard isEnabled, Date() >= suppressUntil, let tv = editorTextView else { return }
+        guard isEnabled, Date() >= editorEchoUntil, let tv = editorTextView else { return }
         let line = topVisibleLine(in: tv)
-        suppressUntil = Date().addingTimeInterval(0.35)
+        previewEchoUntil = Date().addingTimeInterval(0.4)
         let js = "window.smdScrollToLine && window.smdScrollToLine(\(line));"
         webView?.evaluateJavaScript(js, completionHandler: nil)
     }
@@ -55,9 +58,18 @@ final class ScrollSyncController: ObservableObject {
     /// Called from the WKWebView script message handler when the user scrolls
     /// the preview.
     func previewScrolled(toLine line: Int) {
-        guard isEnabled, Date() >= suppressUntil else { return }
-        suppressUntil = Date().addingTimeInterval(0.35)
+        guard isEnabled, Date() >= previewEchoUntil else { return }
+        editorEchoUntil = Date().addingTimeInterval(0.4)
         scrollToLineInEditor(line)
+    }
+
+    /// Temporarily ignore sync in both directions — used while restoring scroll
+    /// position after a re-render, so the restore doesn't bounce back to the
+    /// editor.
+    func suppressEcho(for duration: TimeInterval) {
+        let until = Date().addingTimeInterval(duration)
+        editorEchoUntil = max(editorEchoUntil, until)
+        previewEchoUntil = max(previewEchoUntil, until)
     }
 
     private func scrollToLineInEditor(_ line: Int) {
