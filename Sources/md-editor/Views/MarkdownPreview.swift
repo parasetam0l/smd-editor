@@ -20,6 +20,11 @@ struct MarkdownPreview: NSViewRepresentable {
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
+        // Suppress the default white flash while the themed page loads: draw no
+        // opaque background and show a themed layer color until content paints.
+        webView.setValue(false, forKey: "drawsBackground")
+        webView.wantsLayer = true
+        webView.layer?.backgroundColor = EditorPalette.current(theme).background.cgColor
         context.coordinator.webView = webView
         context.coordinator.syncController = syncController
         syncController?.webView = webView
