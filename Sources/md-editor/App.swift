@@ -46,6 +46,8 @@ private extension AppDelegate {
         for window in NSApp.windows where window.isKeyWindow { window.isRestorable = false }
     }
 
+
+
     static func closeStrayUntitledWindowIfNeeded() {
         guard NSApp.windows.contains(where: { $0.title != "Untitled" }) else { return }
         for window in NSApp.windows where window.title == "Untitled" {
