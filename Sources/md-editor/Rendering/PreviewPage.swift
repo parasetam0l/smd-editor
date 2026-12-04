@@ -95,7 +95,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-.markdown-body { overflow-wrap: break-word; }
+.markdown-body { overflow-wrap: break-word; max-width: 880px; margin-left: auto; margin-right: auto; }
 .markdown-body > *:first-child { margin-top: 0; }
 .markdown-body > *:last-child { margin-bottom: 0; }
 

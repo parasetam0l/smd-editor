@@ -141,20 +141,32 @@ struct DocumentView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer()
+            Text(fileLabel)
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+                .truncationMode(.middle)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 4)
+        .padding(.vertical, 5)
         .background(.bar)
+    }
+
+    private var fileLabel: String {
+        fileURL?.lastPathComponent ?? "Untitled"
     }
 
     private var countText: String {
         let text = document.text
         let words = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
         let characters = text.count
+        var lines = 1
+        for ch in text where ch == "\n" { lines += 1 }
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         let w = formatter.string(from: NSNumber(value: words)) ?? "\(words)"
         let c = formatter.string(from: NSNumber(value: characters)) ?? "\(characters)"
-        return "\(w) words · \(c) characters"
+        let l = formatter.string(from: NSNumber(value: lines)) ?? "\(lines)"
+        return "\(w) words · \(c) characters · \(l) lines"
     }
 }
