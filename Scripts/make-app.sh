@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 APP_NAME="md-editor"
-APP_BUNDLE="build/$APP_NAME.app"
+APP_BUNDLE="build/sMD Editor.app"
 
 swift build -c release
 

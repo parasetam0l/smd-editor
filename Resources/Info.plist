@@ -7,11 +7,11 @@
 	<key>CFBundleExecutable</key>
 	<string>md-editor</string>
 	<key>CFBundleIdentifier</key>
-	<string>local.mdeditor</string>
+	<string>local.smdeditor</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>md-editor</string>
+	<string>sMD Editor</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
