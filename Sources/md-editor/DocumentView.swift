@@ -244,56 +244,73 @@ struct ViewModeSwitcher: View {
     }
 }
 
-/// Settings pane: appearance and scroll sync, in the native grouped form.
+/// Settings pane: appearance and scroll sync, on a single leading guide.
 struct SettingsView: View {
     @Binding var theme: Theme
     @Binding var syncEnabled: Bool
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 8) {
+                Image(systemName: "gearshape")
+                    .foregroundStyle(.secondary)
                 Text("Settings")
                     .font(.headline)
                 Spacer()
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 4)
 
-            Form {
-                Section {
-                    Picker("Theme", selection: $theme) {
-                        ForEach(Theme.allCases) { option in
-                            Label(option.label, systemImage: option.systemImage).tag(option)
-                        }
+            settingsGroup("Appearance") {
+                Picker("Theme", selection: $theme) {
+                    ForEach(Theme.allCases) { option in
+                        Label(option.label, systemImage: option.systemImage).tag(option)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                } header: {
-                    Text("Appearance")
-                } footer: {
-                    Text("Auto follows the system appearance.")
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
 
-                Section {
-                    Toggle("Keep editor and preview scroll positions in sync", isOn: $syncEnabled)
-                } header: {
-                    Text("Editing")
+                Text("Auto follows the system appearance.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            settingsGroup("Editing") {
+                HStack {
+                    Text("Keep editor and preview scroll positions in sync")
+                    Spacer()
+                    Toggle("", isOn: $syncEnabled)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
                 }
             }
-            .formStyle(.grouped)
 
-            Divider()
             HStack {
                 Spacer()
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.defaultAction)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
         }
+        .padding(20)
         .frame(width: 440)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// A labelled rounded group; header and controls share one leading guide.
+    @ViewBuilder
+    private func settingsGroup<Content: View>(
+        _ title: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+            content()
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(nsColor: .quaternarySystemFill))
+        )
     }
 }
