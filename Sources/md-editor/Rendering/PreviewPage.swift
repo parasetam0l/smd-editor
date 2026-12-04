@@ -10,7 +10,10 @@ import Markdown
 enum PreviewPage {
     static func html(markdown: String, theme: Theme = .system) -> String {
         let document = Document(parsing: markdown)
-        let fragment = MarkdownHTMLRenderer.renderFragment(of: document)
+        var fragment = MarkdownHTMLRenderer.renderFragment(of: document)
+        if fragment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            fragment = #"<div class="empty-state"><strong>Nothing to preview yet</strong><p>Start typing in the editor, or open a Markdown file.</p></div>"#
+        }
         let themeAttr = theme == .system ? "" : " data-theme=\"\(theme.rawValue)\""
         return """
         <!DOCTYPE html>
@@ -96,6 +99,10 @@ body {
 }
 
 .markdown-body { overflow-wrap: break-word; max-width: 880px; margin-left: auto; margin-right: auto; }
+
+.empty-state { color: var(--muted); text-align: center; padding: 56px 24px; }
+.empty-state strong { color: var(--fg); font-size: 1.1em; display: block; margin-bottom: 6px; }
+.empty-state p { margin: 0; }
 .markdown-body > *:first-child { margin-top: 0; }
 .markdown-body > *:last-child { margin-bottom: 0; }
 

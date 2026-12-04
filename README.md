@@ -61,3 +61,11 @@ Scripts/                    make-app.sh (bundle), make-icon.sh (icns)
 - **Signing**: the bundle is ad-hoc signed (`codesign -s -`), fine for local use. For distribution beyond this Mac, sign with a Developer ID and notarize.
 - **Find/Replace** is not wired into the menu yet (the `NSTextView` find bar is available but not exposed as a command).
 - Scroll sync is block-anchored (per top-level block), not per-line.
+
+## Development
+
+- Visual baselines live in `Goldens/`. Regenerate one with
+  `./Scripts/capture-golden.sh Goldens/<name>.png` (the app must be running
+  and Screen Recording granted).
+- View modes are on ⌘1 / ⌘2 / ⌘3; appearance (Auto/Light/Dark) is in the
+  View menu and the toolbar.

@@ -110,6 +110,26 @@ struct DocumentView: View {
 
     private var sourceEditor: some View {
         MarkdownSourceEditor(text: $document.text, theme: theme, syncController: syncController)
+            .overlay {
+                if document.text.isEmpty {
+                    emptyEditorState
+                }
+            }
+    }
+
+    /// Shown over an empty editor so a brand-new document isn't a blank pane.
+    private var emptyEditorState: some View {
+        VStack(spacing: 6) {
+            Image(systemName: "text.alignleft")
+                .font(.title)
+                .foregroundStyle(.tertiary)
+            Text("Start writing Markdown")
+                .foregroundStyle(.secondary)
+            Text("⌘N new · ⌘O open")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+        }
+        .allowsHitTesting(false)
     }
 
     private var preview: some View {
