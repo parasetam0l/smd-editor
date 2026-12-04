@@ -58,7 +58,16 @@ struct DocumentView: View {
         .focusedValue(\.documentActions, documentActions)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                ViewModeSwitcher(selection: $viewMode)
+                // On macOS 26 the system renders this as a native liquid-glass
+                // segmented control with every segment visible.
+                Picker("View", selection: $viewMode) {
+                    ForEach(ViewMode.allCases) { mode in
+                        Image(systemName: mode.systemImage)
+                            .help(mode.label)
+                            .tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
             }
         }
         .sheet(isPresented: $showSettings) {
@@ -202,39 +211,6 @@ struct DocumentView: View {
 
     private var syncEnabledBinding: Binding<Bool> {
         Binding(get: { syncController.isEnabled }, set: { syncController.isEnabled = $0 })
-    }
-}
-
-/// A clear three-segment view-mode control. The toolbar's built-in segmented
-/// picker renders its unselected segments almost invisibly, so this draws the
-/// track, the selected pill, and the glyphs itself.
-struct ViewModeSwitcher: View {
-    @Binding var selection: ViewMode
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(ViewMode.allCases) { mode in
-                Button {
-                    selection = mode
-                } label: {
-                    Image(systemName: mode.systemImage)
-                        .frame(width: 36, height: 22)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(selection == mode ? Color.primary : Color.secondary)
-                .background {
-                    if selection == mode {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(Color.accentColor.opacity(0.18))
-                    }
-                }
-                .help(mode.label)
-            }
-        }
-        // No custom track/border: on macOS 26 the system already wraps toolbar
-        // controls in a liquid-glass capsule, so an extra outline reads doubled.
-        .padding(3)
     }
 }
 
