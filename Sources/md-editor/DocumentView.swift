@@ -37,6 +37,13 @@ struct DocumentView: View {
     var body: some View {
         VStack(spacing: 0) {
             content
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(.separator, lineWidth: 1)
+                }
+                .padding(10)
+                .background(Color(nsColor: .windowBackgroundColor))
             Divider()
             statusBar
         }
