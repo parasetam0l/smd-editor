@@ -169,11 +169,8 @@ struct DocumentView: View {
         let characters = text.count
         var lines = 1
         for ch in text where ch == "\n" { lines += 1 }
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        let w = formatter.string(from: NSNumber(value: words)) ?? "\(words)"
-        let c = formatter.string(from: NSNumber(value: characters)) ?? "\(characters)"
-        let l = formatter.string(from: NSNumber(value: lines)) ?? "\(lines)"
-        return "\(w) words · \(c) characters · \(l) lines"
+        // Plain integers: locale grouping renders 1122 as "1.122" in some
+        // locales, which reads like a decimal in a count.
+        return "\(words) words · \(characters) characters · \(lines) lines"
     }
 }
