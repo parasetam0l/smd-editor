@@ -154,6 +154,7 @@ struct DocumentView: View {
         HStack(spacing: 12) {
             Text(countText)
                 .font(.caption)
+                .monospacedDigit()
                 .foregroundStyle(.secondary)
             Spacer()
             Text(fileLabel)
@@ -170,9 +171,10 @@ struct DocumentView: View {
             .help("Settings")
             .foregroundStyle(.secondary)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 5)
-        .background(.bar)
+        // No opaque band: the frosted window shows through, separated by a
+        // hairline, so the bar reads as part of the glass.
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
     }
 
     private var fileLabel: String {
