@@ -73,6 +73,38 @@ private func utf16LE(_ string: String) throws -> Data {
     #expect(document.hasExternalChanges() == true)
 }
 
+@Test @MainActor func utf8BomSurvivesAnUneditedSave() throws {
+    var bytes = Data([0xEF, 0xBB, 0xBF])
+    bytes.append(contentsOf: Data("héllo".utf8))
+    let url = try temporaryFile(bytes)
+    defer { try? FileManager.default.removeItem(at: url) }
+
+    let document = try MarkdownDocument.open(url: url)
+    try document.save()
+
+    #expect(try Data(contentsOf: url) == bytes)
+}
+
+@Test @MainActor func savingThroughASymlinkWritesItsTarget() throws {
+    let directory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("md-editor-test-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let target = directory.appendingPathComponent("target.md")
+    try Data("first".utf8).write(to: target)
+    let link = directory.appendingPathComponent("link.md")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+    defer { try? FileManager.default.removeItem(at: directory) }
+
+    let document = try MarkdownDocument.open(url: link)
+    document.text = "second"
+    try document.save()
+
+    // An atomic save renames over the path, which would replace the link with
+    // a regular file and leave the target holding the old text.
+    #expect(try Data(contentsOf: target) == Data("second".utf8))
+    #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) != nil)
+}
+
 @Test @MainActor func savingOurOwnWriteIsNotAConflict() throws {
     let url = try temporaryFile(Data("first".utf8))
     defer { try? FileManager.default.removeItem(at: url) }

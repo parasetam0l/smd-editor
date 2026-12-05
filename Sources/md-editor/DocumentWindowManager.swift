@@ -149,11 +149,14 @@ final class DocumentWindowController: NSObject, NSWindowDelegate {
         save(model)
     }
 
-    func saveDocumentAs() {
+    /// True only when the buffer actually landed in a file: a cancelled panel
+    /// writes nothing, and a caller must not read "no error" as "saved".
+    @discardableResult
+    func saveDocumentAs() -> Bool {
         let panel = NSSavePanel()
         panel.allowedContentTypes = MarkdownDocument.readableContentTypes
         panel.nameFieldStringValue = model.fileURL?.lastPathComponent ?? "Untitled.md"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let url = panel.url else { return false }
         // A second window on the same file would give that file two sources
         // of truth; bring the open one forward instead.
         if let other = DocumentWindowManager.shared.controllers.first(where: {
@@ -167,13 +170,15 @@ final class DocumentWindowController: NSObject, NSWindowDelegate {
             alert.runModal()
             other.window?.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
-            return
+            return false
         }
         do {
             try model.saveAs(url)
             NSDocumentController.shared.noteNewRecentDocumentURL(url)
+            return true
         } catch {
             presentSaveError(error)
+            return false
         }
     }
 
@@ -256,8 +261,10 @@ final class DocumentWindowController: NSObject, NSWindowDelegate {
         alert.addButton(withTitle: "Cancel")
         switch alert.runModal() {
         case .alertFirstButtonReturn:
-            saveDocumentAs()
-            return !model.isDirty
+            // Whether the write happened, not whether the buffer looks saved:
+            // a clean buffer whose Save As was cancelled still holds text the
+            // file on disk has moved past.
+            return saveDocumentAs()
         case .alertSecondButtonReturn:
             return true
         default:
