@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// The find/replace row: the query input is a standalone recessed field —
-/// the same pill as the welcome search, input only — and the controls are
-/// separate buttons beside it (case toggle, previous/next, count, replace
-/// group, close), each with a proper washed button shape so they read as
-/// controls, not as glyphs trapped inside the text field.
+/// The find/replace row: a liquid-glass query input with the count inside,
+/// then glass segments for prev/next (joined), the case toggle and the
+/// destructive close — the same component language as the titlebar's
+/// segmented control. The replace group adds its own glass field and
+/// washed action buttons.
 struct FindBar: View {
     @ObservedObject var controller: FindController
     @FocusState private var searchFocused: Bool
@@ -50,6 +50,8 @@ struct FindBar: View {
 
                 caseButton
 
+                closeButton
+
                 if controller.isReplaceMode && controller.allowsReplace {
                     GlassBackdrop {
                         TextField("Replace", text: $controller.replacement)
@@ -67,10 +69,6 @@ struct FindBar: View {
                     }
                 }
 
-                iconButton("xmark", "Close (Esc)", disabled: false) {
-                    controller.hide()
-                }
-                .keyboardShortcut(.cancelAction)
             }
             Spacer()
         }
@@ -115,39 +113,41 @@ struct FindBar: View {
         .help(help)
     }
 
+    /// Case toggle as a single glass segment; accent glyph when on.
     private var caseButton: some View {
-        Button(action: {
-            controller.matchCase.toggle()
-            controller.recompute()
-        }) {
-            Text("Aa")
-                .font(.caption.weight(.semibold))
-                .monospaced()
-                .frame(width: 26, height: 26)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(wash(active: controller.matchCase))
-                )
+        GlassBackdrop {
+            Button(action: {
+                controller.matchCase.toggle()
+                controller.recompute()
+            }) {
+                Text("Aa")
+                    .font(.caption.weight(.semibold))
+                    .monospaced()
+                    .frame(width: 30, height: 30)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(controller.matchCase ? Color.accentColor : Color.primary)
+            .frame(height: 30)
         }
-        .buttonStyle(.borderless)
         .help("Match case")
     }
 
-    private func iconButton(_ symbol: String, _ help: String, disabled: Bool,
-                            action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.caption)
-                .frame(width: 26, height: 26)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(wash(active: false))
-                )
+    /// Close as a glass segment with a destructive tint.
+    private var closeButton: some View {
+        GlassBackdrop {
+            Button(action: { controller.hide() }) {
+                Image(systemName: "xmark")
+                    .font(.caption)
+                    .frame(width: 30, height: 30)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(Color(.systemRed))
+            .frame(height: 30)
+            .keyboardShortcut(.cancelAction)
         }
-        .buttonStyle(.borderless)
-        .foregroundStyle(disabled ? Color.secondary.opacity(0.5) : Color.primary)
-        .disabled(disabled)
-        .help(help)
+        .help("Close (Esc)")
     }
 
     private func textButton(_ title: String, disabled: Bool,
