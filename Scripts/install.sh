@@ -1,0 +1,18 @@
+#!/bin/bash
+# Installs build/sMD Editor.app into /Applications (quitting any running copy
+# first) so the app you actually launch is the one just built. Run after
+# make-app.sh. The bundle is already signed by make-app.sh.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+APP="build/sMD Editor.app"
+DEST="/Applications/sMD Editor.app"
+
+[ -d "$APP" ] || { echo "not built: run make-app.sh" >&2; exit 1; }
+
+osascript -e 'tell application id "local.smdeditor" to quit' 2>/dev/null || true
+sleep 1
+
+rm -rf "$DEST"
+cp -R "$APP" "$DEST"
+echo "Installed $DEST"

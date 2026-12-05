@@ -61,26 +61,27 @@ private extension AppDelegate {
 
 
     /// Non-opaque window with a transparent, full-size titlebar so the
-    /// FrostedBackground material shows through everywhere, including under
-    /// the toolbar (liquid-glass look).
+    /// document's backdrop runs under the toolbar (liquid-glass look).
+    ///
+    /// macOS 26 raises an EXC_BREAKPOINT trap when a window's style mask is
+    /// mutated re-entrantly during the launch/display cycle, so the work is
+    /// deferred to the next run-loop turn and already-set masks are skipped.
     static func configureWindowChrome() {
-        for window in NSApp.windows {
-            window.titlebarAppearsTransparent = true
-            window.styleMask.insert(.fullSizeContentView)
-            window.isOpaque = false
-            window.backgroundColor = .clear
-            guard let content = window.contentView,
-                  !(content is NSVisualEffectView) else { continue }
-            // Wrap the whole content (incl. under the titlebar) in a frosted
-            // material so the glass is uniform across the window.
-            let effect = NSVisualEffectView(frame: content.frame)
-            effect.material = .windowBackground
-            effect.blendingMode = .behindWindow
-            effect.state = .active
-            effect.autoresizingMask = [.width, .height]
-            content.autoresizingMask = [.width, .height]
-            window.contentView = effect
-            effect.addSubview(content)
+        Task { @MainActor in
+            for window in NSApp.windows {
+                guard window.contentView != nil else { continue }
+                if !window.styleMask.contains(.fullSizeContentView) {
+                    window.styleMask.insert(.fullSizeContentView)
+                }
+                window.titlebarAppearsTransparent = true
+                window.isOpaque = false
+                window.backgroundColor = .clear
+                // NOTE: we deliberately do NOT replace the window's contentView
+                // with an NSVisualEffectView here. On macOS 26 reparenting the
+                // SwiftUI content view into a behindWindow effect view breaks a
+                // system remote view and crashes with an EXC_BREAKPOINT in
+                // ViewBridge. The document's own backdrop supplies the surface.
+            }
         }
     }
 
