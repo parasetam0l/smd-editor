@@ -10,6 +10,10 @@ struct FindBar: View {
     @FocusState private var searchFocused: Bool
 
     var body: some View {
+        // The container merges the nearby glass lenses the way the system
+        // toolbar merges its controls; the buttons use the system glass
+        // button styles so they get the real interactive effects.
+        GlassEffectContainer {
         HStack(spacing: 8) {
             HStack(spacing: 8) {
                 // Liquid-glass input (system default shape, like the
@@ -33,6 +37,8 @@ struct FindBar: View {
                                 .font(.caption)
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .fixedSize()
                                 .padding(.trailing, 4)
                         }
                     }
@@ -74,28 +80,27 @@ struct FindBar: View {
         }
         .frame(height: 44)
         .padding(.horizontal, 12)
+        }
         .onAppear { searchFocused = true }
     }
 
     // MARK: Pieces
 
-    /// Prev/next as two joined segments inside one glass capsule.
+    /// Prev/next as two system glass buttons; the container merges them
+    /// into one segmented instrument with the system's interactive effects.
     private var navSegments: some View {
-        GlassBackdrop {
-            HStack(spacing: 0) {
-                segmentButton("chevron.up", "Find Previous (⇧⌘G)",
-                              disabled: controller.matchCount == 0) {
-                    controller.previousMatch()
-                }
-                Rectangle()
-                    .fill(WelcomeTokens.hairline)
-                    .frame(width: 1, height: 16)
-                segmentButton("chevron.down", "Find Next (⌘G)",
-                              disabled: controller.matchCount == 0) {
-                    controller.nextMatch()
-                }
+        HStack(spacing: 0) {
+            segmentButton("chevron.up", "Find Previous (⇧⌘G)",
+                          disabled: controller.matchCount == 0) {
+                controller.previousMatch()
             }
-            .frame(height: 30)
+            Rectangle()
+                .fill(WelcomeTokens.hairline)
+                .frame(width: 1, height: 16)
+            segmentButton("chevron.down", "Find Next (⌘G)",
+                          disabled: controller.matchCount == 0) {
+                controller.nextMatch()
+            }
         }
     }
 
@@ -107,46 +112,55 @@ struct FindBar: View {
                 .frame(width: 30, height: 30)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.borderless)
-        .foregroundStyle(disabled ? Color.secondary.opacity(0.5) : Color.primary)
+        .buttonStyle(.glass)
         .disabled(disabled)
         .help(help)
     }
 
-    /// Case toggle as a single glass segment; accent glyph when on.
+    /// Case toggle: prominent (tinted) glass when on, regular glass when off.
     private var caseButton: some View {
-        GlassBackdrop {
-            Button(action: {
-                controller.matchCase.toggle()
-                controller.recompute()
-            }) {
-                Text("Aa")
-                    .font(.caption.weight(.semibold))
-                    .monospaced()
-                    .frame(width: 30, height: 30)
-                    .contentShape(Rectangle())
+        Group {
+            if controller.matchCase {
+                Button(action: {
+                    controller.matchCase.toggle()
+                    controller.recompute()
+                }) {
+                    Text("Aa")
+                        .font(.caption.weight(.semibold))
+                        .monospaced()
+                        .frame(width: 30, height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.glassProminent)
+            } else {
+                Button(action: {
+                    controller.matchCase.toggle()
+                    controller.recompute()
+                }) {
+                    Text("Aa")
+                        .font(.caption.weight(.semibold))
+                        .monospaced()
+                        .frame(width: 30, height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.glass)
             }
-            .buttonStyle(.borderless)
-            .foregroundStyle(controller.matchCase ? Color.accentColor : Color.primary)
-            .frame(height: 30)
         }
         .help("Match case")
     }
 
-    /// Close as a glass segment with a destructive tint.
+    /// Close: neutral system glass button with a destructive red glyph -
+    /// the tint fills the whole lens when used, which reads as a solid slab.
     private var closeButton: some View {
-        GlassBackdrop {
-            Button(action: { controller.hide() }) {
-                Image(systemName: "xmark")
-                    .font(.caption)
-                    .frame(width: 30, height: 30)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(Color(.systemRed))
-            .frame(height: 30)
-            .keyboardShortcut(.cancelAction)
+        Button(action: { controller.hide() }) {
+            Image(systemName: "xmark")
+                .font(.caption)
+                .foregroundStyle(Color(.systemRed))
+                .frame(width: 30, height: 30)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.glass)
+        .keyboardShortcut(.cancelAction)
         .help("Close (Esc)")
     }
 
