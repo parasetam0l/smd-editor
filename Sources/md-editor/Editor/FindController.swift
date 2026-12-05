@@ -49,14 +49,18 @@ final class FindController: ObservableObject {
         if viewMode == .preview {
             webView?.evaluateJavaScript("window.smdClear && window.smdClear()",
                                         completionHandler: nil)
+        } else {
+            (textView?.delegate as? MarkdownSourceEditor.Coordinator)?
+                .setFindRanges([])
         }
     }
 
     // MARK: Search
 
     /// Re-runs the search and selects the first match. Called on every query
-    /// or case-sensitivity change and after edits.
-    func recompute() {
+    /// or case-sensitivity change and after edits; edit-triggered passes
+    /// pass selectFirst: false so typing never moves the caret.
+    func recompute(selectFirst: Bool = true) {
         if viewMode == .preview {
             recomputeInPreview()
             return
@@ -69,7 +73,19 @@ final class FindController: ObservableObject {
                                    in: tv.string as NSString)
         matchCount = matches.count
         currentMatch = 0
-        if !matches.isEmpty { select(matchAt: 0) }
+        // Source mode gets real marks, washed in the accent, instead of
+        // relying on the selection moving.
+        (textView?.delegate as? MarkdownSourceEditor.Coordinator)?
+            .setFindRanges(matches)
+        guard selectFirst else { return }
+        if !matches.isEmpty {
+            select(matchAt: 0)
+        } else {
+            // No matches: drop the previous match's selection, otherwise its
+            // highlight lingers as stale "last found" data.
+            let caret = tv.selectedRange().location
+            tv.setSelectedRange(NSRange(location: caret, length: 0))
+        }
     }
 
     /// Preview mode: count against the model text, highlight in the page.
@@ -155,19 +171,39 @@ final class FindController: ObservableObject {
     /// stays in sync via the delegate (raw textStorage edits were neither).
     func replaceCurrent() {
         guard let tv = textView, matches.indices.contains(currentMatch - 1) else { return }
-        tv.setSelectedRange(matches[currentMatch - 1])
+        let replaced = matches[currentMatch - 1]
+        tv.setSelectedRange(replaced)
         tv.insertText(replacement)
         recompute()
+        // Move on to the next occurrence: recompute lands on the first
+        // match, but the one we just replaced sits behind us. Pick the
+        // first new match at or after the replacement's end, wrap to the
+        // top when the document has none left, and settle on the replaced
+        // spot itself when the replacement still matches the query.
+        let from = replaced.location + (replacement as NSString).length
+        if let next = matches.firstIndex(where: { $0.location >= from })
+            ?? matches.firstIndex(where: { $0.location >= replaced.location }) {
+            select(matchAt: next)
+        } else if !matches.isEmpty {
+            select(matchAt: 0)
+        }
     }
 
     func replaceAll() {
         recompute()
         guard let tv = textView, !matches.isEmpty else { return }
-        // Reverse order so earlier ranges keep their coordinates.
+        // One undo step for the whole operation: apply every range to a
+        // copy of the document and swap it in with a single edit, instead of
+        // one insertText (and one undo action) per match. Reverse order so
+        // earlier ranges keep their coordinates in the copy.
+        let source = tv.string as NSString
+        var replaced = source as String
         for range in matches.reversed() {
-            tv.setSelectedRange(range)
-            tv.insertText(replacement)
+            guard let r = Range(range, in: replaced) else { continue }
+            replaced.replaceSubrange(r, with: replacement)
         }
+        tv.setSelectedRange(NSRange(location: 0, length: source.length))
+        tv.insertText(replaced)
         recompute()
     }
 }

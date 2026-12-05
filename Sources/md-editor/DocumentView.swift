@@ -74,6 +74,13 @@ struct DocumentView: View {
             find.viewMode = newValue
             if find.isVisible { find.recompute() }
         }
+        // Editor edits invalidate every match range: recompute so marks,
+        // counts and replace never act on stale ranges. Without stealing
+        // the selection, or typing with the bar open would yank the caret
+        // to the first match on every keystroke.
+        .onChange(of: document.text) { _, _ in
+            if find.isVisible { find.recompute(selectFirst: false) }
+        }
 
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

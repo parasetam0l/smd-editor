@@ -9,6 +9,7 @@ struct WelcomeView: View {
     @State private var items: [URL] = []
     @State private var pinned: [URL] = []
     @State private var query = ""
+    @FocusState private var searchFieldFocused: Bool
     @State private var hovered: URL?
     @State private var selected: URL?
     @State private var hoveredAction: String?
@@ -222,18 +223,9 @@ struct WelcomeView: View {
     }
 
     private var searchField: some View {
-        // Shared recessed-field language (see RecessedField).
-        RecessedField {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                TextField("Search", text: $query)
-                    .textFieldStyle(.plain)
-                    .font(.callout)
-                    .frame(width: 130)
-            }
-        }
+        // The same liquid-glass query input as the find bar's.
+        GlassSearchField(placeholder: "Search", text: $query, width: 130,
+                         focused: $searchFieldFocused)
     }
 
     private func row(_ url: URL) -> some View {

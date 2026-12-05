@@ -48,6 +48,9 @@ struct MarkdownSourceEditor: NSViewRepresentable {
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
+        // The thinnest the system offers: overlay scrollers, which fade
+        // when idle instead of sitting as a wide permanent bar.
+        scrollView.scrollerStyle = .overlay
         scrollView.borderType = .noBorder
         scrollView.drawsBackground = true
 
@@ -144,6 +147,35 @@ struct MarkdownSourceEditor: NSViewRepresentable {
                 .font: font,
                 .foregroundColor: palette.text,
             ]
+            // The highlighter rebuilds attributes wholesale, so find marks
+            // are re-applied on top of every pass instead of surviving it.
+            applyFindMarks(ts)
+        }
+
+        // MARK: Find marks
+
+        /// Match ranges from the find bar, washed in the system accent.
+        /// Re-applied after each highlight pass; cleared via empty ranges.
+        private var findRanges: [NSRange] = []
+
+        func setFindRanges(_ ranges: [NSRange]) {
+            guard let ts = textView?.textStorage else { return }
+            for range in findRanges where NSMaxRange(range) <= ts.length {
+                ts.removeAttribute(.backgroundColor, range: range)
+            }
+            findRanges = ranges
+            applyFindMarks(ts)
+            // The cleanup above can clip a code-block background the old
+            // ranges overlapped; a highlight pass restores it and keeps the
+            // marks on top of future passes.
+            scheduleHighlight()
+        }
+
+        private func applyFindMarks(_ ts: NSTextStorage) {
+            let accent = NSColor.controlAccentColor.withAlphaComponent(0.30)
+            for range in findRanges where NSMaxRange(range) <= ts.length {
+                ts.addAttribute(.backgroundColor, value: accent, range: range)
+            }
         }
 
         // MARK: Theme
