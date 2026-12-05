@@ -25,4 +25,10 @@ fi
 [ -n "$SIGN_IDENTITY" ] || SIGN_IDENTITY="-"
 codesign --force --timestamp --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
 
+# The bundle is rebuilt from scratch above, which drops any previously
+# embedded Quick Look extension; re-embed it so every build ships with it.
+if [ -d QuickLookExtension/MDQuickLook.xcodeproj ]; then
+  ./Scripts/make-quicklook.sh
+fi
+
 echo "Built $APP_BUNDLE (signed: $SIGN_IDENTITY)"

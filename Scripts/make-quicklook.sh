@@ -8,6 +8,11 @@ APP="build/sMarkdown Editor.app"
 APPEX_SRC="QuickLookExtension/build/dd/Build/Products/Release/MDQuickLook.appex"
 ENTITLEMENTS="QuickLookExtension/MDQuickLook.entitlements"
 
+# Rebuild the extension first so the embedded appex always matches sources.
+xcodebuild -project QuickLookExtension/MDQuickLook.xcodeproj \
+  -scheme MDQuickLook -configuration Release \
+  -derivedDataPath QuickLookExtension/build/dd build
+
 [ -d "$APP" ] || { echo "app not built: run make app" >&2; exit 1; }
 [ -d "$APPEX_SRC" ] || { echo "extension not built: see QuickLookExtension" >&2; exit 1; }
 
