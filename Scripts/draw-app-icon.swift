@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-// Draws the sMD app icon at 1024x1024: the official Markdown mark
+// Draws the sMarkdown app icon at 1024x1024: the official Markdown mark
 // (rounded border + bold "M" + down arrow) over a blue squircle, with an
 // optional faint "S" watermark. Usage: drawIcon <out.png>
 
@@ -24,14 +24,15 @@ let canvas = CGRect(x: 0, y: 0, width: S, height: S)
 let radius = S * 0.2237
 NSBezierPath(roundedRect: canvas, xRadius: radius, yRadius: radius).addClip()
 
-// Base gradient + sheen + vignette + rim (same as the wordmark version).
+// Base gradient in the app's dark document-background tone, plus sheen,
+// vignette and rim.
 NSGradient(colors: [
-    NSColor(srgbRed: 0.30, green: 0.56, blue: 1.00, alpha: 1),
-    NSColor(srgbRed: 0.09, green: 0.29, blue: 0.86, alpha: 1),
+    NSColor(srgbRed: 0.125, green: 0.125, blue: 0.155, alpha: 1),
+    NSColor(srgbRed: 0.075, green: 0.075, blue: 0.095, alpha: 1),
 ])!.draw(in: canvas, angle: -55)
-NSGradient(colors: [NSColor(white: 1, alpha: 0), NSColor(white: 1, alpha: 0.16)])!
+NSGradient(colors: [NSColor(white: 1, alpha: 0), NSColor(white: 1, alpha: 0.08)])!
     .draw(in: CGRect(x: 0, y: S * 0.52, width: S, height: S * 0.48), angle: 90)
-NSGradient(colors: [NSColor(white: 0, alpha: 0.16), NSColor(white: 0, alpha: 0)])!
+NSGradient(colors: [NSColor(white: 0, alpha: 0.20), NSColor(white: 0, alpha: 0)])!
     .draw(in: CGRect(x: 0, y: 0, width: S, height: S * 0.34), angle: 90)
 
 func roundedFont(_ pt: CGFloat, _ weight: NSFont.Weight) -> NSFont {
@@ -45,7 +46,7 @@ let white = NSColor.white
 // Faint "S" watermark behind the mark.
 if watermark {
     let sFont = roundedFont(S * 0.98, .light)
-    let sAttrs: [NSAttributedString.Key: Any] = [.font: sFont, .foregroundColor: white.withAlphaComponent(0.14)]
+    let sAttrs: [NSAttributedString.Key: Any] = [.font: sFont, .foregroundColor: white.withAlphaComponent(0.10)]
     let sSize = ("S" as NSString).size(withAttributes: sAttrs)
     ("S" as NSString).draw(
         at: NSPoint(x: (S - sSize.width) / 2, y: (S - sSize.height) / 2),

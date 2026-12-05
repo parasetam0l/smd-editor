@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-APP="build/sMD Editor.app"
+APP="build/sMarkdown Editor.app"
 APPEX_SRC="QuickLookExtension/build/dd/Build/Products/Release/MDQuickLook.appex"
 ENTITLEMENTS="QuickLookExtension/MDQuickLook.entitlements"
 

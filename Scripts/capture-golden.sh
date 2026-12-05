@@ -1,5 +1,5 @@
 #!/bin/bash
-# Captures the running sMD Editor window to a PNG "golden" (visual baseline).
+# Captures the running sMarkdown Editor window to a PNG "golden" (visual baseline).
 # Requires the app to be running and Screen Recording permission granted.
 # Usage: ./Scripts/capture-golden.sh <out.png>
 set -euo pipefail

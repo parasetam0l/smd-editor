@@ -253,10 +253,10 @@ struct SettingsView: View {
             settingsGroup("Default app") {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Open .md files in sMD Editor")
+                        Text("Open .md files in sMarkdown Editor")
                         Text(isMarkdownDefault
-                             ? "sMD Editor is the default for Markdown."
-                             : "Let macOS make sMD Editor the default for .md files.")
+                             ? "sMarkdown Editor is the default for Markdown."
+                             : "Let macOS make sMarkdown Editor the default for .md files.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

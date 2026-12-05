@@ -1,7 +1,7 @@
 import AppKit
 import UniformTypeIdentifiers
 
-/// Makes sMD Editor the system's default app for Markdown files.
+/// Makes sMarkdown Editor the system's default app for Markdown files.
 ///
 /// macOS 12+ exposes `NSWorkspace.setDefaultApplication(at:toOpen:)`. On
 /// macOS 26.4+ the system shows its own confirmation dialog before applying

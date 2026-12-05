@@ -92,7 +92,7 @@ private extension AppDelegate {
                 contentRect: NSRect(x: 0, y: 0, width: 820, height: 520),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable],
                 backing: .buffered, defer: false)
-            win.title = "sMD Editor"
+            win.title = "sMarkdown Editor"
             win.isReleasedWhenClosed = false
             win.backgroundColor = .windowBackgroundColor
             win.contentView = NSHostingView(rootView: WelcomeView())
@@ -173,9 +173,9 @@ private extension AppDelegate {
         guard !DefaultMarkdownApp.isDefault else { return }
 
         let alert = NSAlert()
-        alert.messageText = "Make sMD Editor the default app for Markdown?"
+        alert.messageText = "Make sMarkdown Editor the default app for Markdown?"
         alert.informativeText = """
-        sMD Editor can open .md files by default. macOS will ask you to \
+        sMarkdown Editor can open .md files by default. macOS will ask you to \
         confirm. You can change this later in Settings.
         """
         alert.addButton(withTitle: "Make default")

@@ -32,7 +32,7 @@ struct WelcomeView: View {
                 Image(nsImage: NSApp.applicationIconImage)
                     .resizable()
                     .frame(width: 40, height: 40)
-                Text("sMD Editor")
+                Text("sMarkdown Editor")
                     .font(.title2.weight(.semibold))
             }
 
