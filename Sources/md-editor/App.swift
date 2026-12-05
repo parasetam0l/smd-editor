@@ -67,6 +67,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             AppDelegate.closeStrayUntitledWindowIfNeeded()
             AppDelegate.closeAutomaticOpenPanel()
             AppDelegate.maybeShowWelcome()
+            // The panel service can spawn a beat later than the first sweep;
+            // check once more after it settles so nothing stacks on the
+            // welcome window.
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            AppDelegate.closeAutomaticOpenPanel()
         }
         // Once, ask to become the default .md viewer (macOS requires the user
         // to confirm, so this offers guidance rather than forcing it).
@@ -88,12 +93,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     /// Closing the welcome with the red button dismisses it for good (until a
-    /// document takes focus or the app relaunches) instead of re-opening it.
+    /// document takes focus or the app relaunches) instead of re-opening it;
+    /// with no other window left, the app quits rather than running headless.
     func windowWillClose(_ notification: Notification) {
         MainActor.assumeIsolated {
-            guard (notification.object as? NSWindow) === AppDelegate.welcomeWindow else { return }
+            guard let closing = notification.object as? NSWindow,
+                  closing === AppDelegate.welcomeWindow else { return }
             AppDelegate.welcomeUserClosed = true
             AppDelegate.welcomeWindow = nil
+            let otherWindow = NSApp.windows.contains { w in
+                w !== closing && w.isVisible
+                    && !(w is NSOpenPanel) && !(w is NSSavePanel)
+            }
+            if !otherWindow {
+                NSApp.terminate(nil)
+            }
         }
     }
 }
@@ -157,13 +171,23 @@ extension AppDelegate {
                 && !(window is NSOpenPanel)
                 && !(window is NSSavePanel)
         }
-        if hasDocumentWindow { hideWelcome() } else { showWelcome() }
+        if hasDocumentWindow {
+            hideWelcome()
+        } else {
+            // A launch-time open panel (spawned late by the async save-panel
+            // service) must not stack on top of the welcome window.
+            closeAutomaticOpenPanel()
+            showWelcome()
+        }
     }
 
     /// Dismiss an open/save panel that appeared without a user action.
     static func closeAutomaticOpenPanel() {
-        for window in NSApp.windows where window is NSOpenPanel || window is NSSavePanel {
-            window.close()
+        for window in NSApp.windows {
+            guard window !== welcomeWindow, window !== settingsWindow else { continue }
+            if window is NSOpenPanel || window is NSSavePanel {
+                window.close()
+            }
         }
     }
 

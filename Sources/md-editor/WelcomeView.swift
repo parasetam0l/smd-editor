@@ -37,10 +37,13 @@ struct WelcomeView: View {
                     hairline(.vertical)
                     recents
                 }
+                // Full-bleed: the pane fill and the divider run under the
+                // titlebar so the surface stays continuous with the window
+                // controls; each pane pads its content below them.
+                .ignoresSafeArea()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(minWidth: 800, minHeight: 520)
         // The entire window accepts .md drops, with no visible indicator.
         .onDrop(of: [UTType.fileURL], isTargeted: nil) { providers in
             for provider in providers {
@@ -125,7 +128,9 @@ struct WelcomeView: View {
                 AppDelegate.showSettings()
             }
         }
-        .padding(WelcomeTokens.Metric.panePadding)
+        .padding(.horizontal, WelcomeTokens.Metric.panePadding)
+        .padding(.top, WelcomeTokens.Metric.topClearance)
+        .padding(.bottom, WelcomeTokens.Metric.panePadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(WelcomeTokens.sidebarFill)
     }
@@ -156,12 +161,11 @@ struct WelcomeView: View {
                                                 .white.opacity(0)],
                                        startPoint: .top, endPoint: .center),
                         lineWidth: 1))
-            .shadow(color: primary ? Color.accentColor.opacity(hot ? 0.35 : 0.22)
-                                   : WelcomeTokens.elevation,
-                    radius: 8, y: 3)
+            .shadow(color: WelcomeTokens.elevation, radius: 6, y: 2)
             .foregroundStyle(primary ? .white : .primary)
         }
         .buttonStyle(.plain)
+        .focusEffectDisabled()  // no focus-ring blur around the control
         .onHover { hoveredAction = $0 ? id : (hoveredAction == id ? nil : hoveredAction) }
     }
 
@@ -202,7 +206,9 @@ struct WelcomeView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(WelcomeTokens.Metric.panePadding)
+        .padding(.horizontal, WelcomeTokens.Metric.panePadding)
+        .padding(.top, WelcomeTokens.Metric.topClearance)
+        .padding(.bottom, WelcomeTokens.Metric.panePadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .focusable()
         .focusEffectDisabled()  // keyboard nav without a visible focus ring
@@ -286,6 +292,7 @@ struct WelcomeView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .focusEffectDisabled()
         .onHover { hovered = $0 ? url : (hovered == url ? nil : hovered) }
         .animation(WelcomeTokens.Motion.quick, value: hovered)
         .animation(WelcomeTokens.Motion.quick, value: selected)
@@ -316,6 +323,7 @@ struct WelcomeView: View {
                 .frame(width: 24, height: 24)
         }
         .buttonStyle(.plain)
+        .focusEffectDisabled()
         .help(help)
     }
 

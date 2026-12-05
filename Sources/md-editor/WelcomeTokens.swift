@@ -15,6 +15,8 @@ enum WelcomeTokens {
         static let radius: CGFloat = 10
         static let radiusSmall: CGFloat = 7
         static let hairlineWidth: CGFloat = 1
+        /// Content starts below the traffic-light titlebar band by this much.
+        static let topClearance: CGFloat = 40
     }
 
     enum Motion {
