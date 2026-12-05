@@ -138,8 +138,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// with no other window left, the app quits rather than running headless.
     func windowWillClose(_ notification: Notification) {
         MainActor.assumeIsolated {
-            guard let closing = notification.object as? NSWindow,
-                  closing === AppDelegate.welcomeWindow else { return }
+            guard let closing = notification.object as? NSWindow else { return }
+            // The settings window can be closed by its X button mid-modal
+            // session; drop the reference so the next show recreates it.
+            if closing === AppDelegate.settingsWindow {
+                AppDelegate.settingsWindow = nil
+                return
+            }
+            guard closing === AppDelegate.welcomeWindow else { return }
             AppDelegate.welcomeUserClosed = true
             AppDelegate.welcomeWindow = nil
             let otherWindow = NSApp.windows.contains { w in
@@ -293,6 +299,8 @@ extension AppDelegate {
     /// welcome window is an AppKit-hosted NSHostingView.
     static var settingsWindow: NSWindow?
 
+    static var settingsInModal = false
+
     static func showSettings() {
         if settingsWindow == nil {
             let win = NSWindow(
@@ -307,9 +315,16 @@ extension AppDelegate {
         }
         settingsWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        // App-modal: block the content behind until Done or the close button,
+        // rather than leaving every other window clickable underneath.
+        guard !settingsInModal, let win = settingsWindow else { return }
+        settingsInModal = true
+        NSApp.runModal(for: win)
+        settingsInModal = false
     }
 
     static func closeSettings() {
+        NSApp.stopModal()
         settingsWindow?.close()
         settingsWindow = nil
     }
