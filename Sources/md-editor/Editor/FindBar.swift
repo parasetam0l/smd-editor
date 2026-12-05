@@ -41,7 +41,7 @@ struct FindBar: View {
                     .frame(minWidth: 44, alignment: .leading)
             }
 
-            if controller.isReplaceMode {
+            if controller.isReplaceMode && controller.allowsReplace {
                 TextField("Replace", text: $controller.replacement)
                     .textFieldStyle(.plain)
                     .font(.body)

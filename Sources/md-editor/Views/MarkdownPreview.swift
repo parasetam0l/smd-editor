@@ -11,6 +11,7 @@ struct MarkdownPreview: NSViewRepresentable {
     var baseURL: URL?
     var theme: Theme = .system
     var syncController: ScrollSyncController?
+    var findController: FindController?
 
     func makeNSView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
@@ -28,6 +29,11 @@ struct MarkdownPreview: NSViewRepresentable {
         context.coordinator.webView = webView
         context.coordinator.syncController = syncController
         syncController?.webView = webView
+        findController?.webView = webView
+        // A mode switch may have shown the bar before this web view existed.
+        if let findController, findController.isVisible, !findController.query.isEmpty {
+            findController.recompute()
+        }
         context.coordinator.scheduleRender(markdown: markdown, baseURL: baseURL, theme: theme)
         return webView
     }
@@ -35,6 +41,7 @@ struct MarkdownPreview: NSViewRepresentable {
     func updateNSView(_ webView: WKWebView, context: Context) {
         context.coordinator.syncController = syncController
         syncController?.webView = webView
+        findController?.webView = webView
         context.coordinator.scheduleRender(markdown: markdown, baseURL: baseURL, theme: theme)
     }
 

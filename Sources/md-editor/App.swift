@@ -386,13 +386,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             let index = ViewMode.allCases.firstIndex { $0 == current }
             menuItem.state = (index == menuItem.tag) ? .on : .off
             return true
-        case #selector(toggleFindMenu(_:)), #selector(toggleReplaceMenu(_:)),
-             #selector(findNextMenu(_:)), #selector(findPrevMenu(_:)):
-            // The bar overlays the source pane; preview-only has no editor.
+        case #selector(toggleReplaceMenu(_:)):
+            // Replace is a source/split affordance; preview mode is find-only.
             if let focused = DocumentWindowManager.shared.focused {
                 return focused.model.viewMode != .preview
             }
             return false
+        case #selector(toggleFindMenu(_:)), #selector(findNextMenu(_:)),
+             #selector(findPrevMenu(_:)):
+            return DocumentWindowManager.shared.focused != nil
         default:
             return true
         }

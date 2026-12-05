@@ -31,6 +31,7 @@ enum PreviewPage {
         </article>
         <script>
         \(syncScript)
+        \(findScript)
         </script>
         </body>
         </html>
@@ -212,6 +213,86 @@ tbody tr:nth-child(2n) { background-color: var(--surface); }
 .align-left { text-align: left; }
 .align-center { text-align: center; }
 .align-right { text-align: right; }
+
+/* Find-in-preview highlights (see findScript). */
+.smd-find {
+  background-color: rgba(250, 202, 78, 0.40);
+  border-radius: 2px;
+}
+.smd-find.smd-active {
+  background-color: var(--link);
+  color: #fff;
+}
+"""#
+
+    /// In-preview find/replace support for preview mode: wraps matches in
+    /// `span.smd-find` marks, walks them with `smdStep`, clears on hide.
+    static let findScript = #"""
+(function () {
+  window.smdMarks = [];
+  window.smdActive = -1;
+
+  // Marks every match inside one text node (and the suffixes the marks
+  // create), so a node holding several matches is fully covered.
+  function markText(node, q, caseSensitive) {
+    var marks = window.smdMarks;
+    while (node && node.nodeType === 3) {
+      var text = node.nodeValue;
+      var hay = caseSensitive ? text : text.toLowerCase();
+      var needle = caseSensitive ? q : q.toLowerCase();
+      var f = hay.indexOf(needle);
+      if (f === -1) return;
+      var span = document.createElement('span');
+      span.className = 'smd-find';
+      span.textContent = text.substring(f, f + q.length);
+      var range = document.createRange();
+      range.setStart(node, f);
+      range.setEnd(node, f + q.length);
+      range.surroundContents(span);
+      marks.push(span);
+      node = span.nextSibling;
+    }
+  }
+
+  window.smdClear = function () {
+    var spans = document.querySelectorAll('span.smd-find');
+    for (var i = 0; i < spans.length; i++) {
+      var s = spans[i];
+      if (s.parentNode) {
+        s.parentNode.replaceChild(document.createTextNode(s.textContent), s);
+        s.parentNode.normalize();
+      }
+    }
+    window.smdMarks = [];
+    window.smdActive = -1;
+  };
+
+  window.smdSetQuery = function (q, caseSensitive) {
+    window.smdClear();
+    if (!q) return;
+    // Collect text nodes first: marking splits nodes and would confuse a
+    // live TreeWalker.
+    var nodes = [];
+    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    for (var i = 0; i < nodes.length; i++) {
+      markText(nodes[i], q, caseSensitive);
+    }
+    if (window.smdMarks.length) window.smdStep(1);
+  };
+
+  window.smdStep = function (dir) {
+    var marks = window.smdMarks;
+    if (!marks.length) return;
+    if (window.smdActive >= 0 && marks[window.smdActive]) {
+      marks[window.smdActive].classList.remove('smd-active');
+    }
+    window.smdActive = (window.smdActive + dir + marks.length) % marks.length;
+    var m = marks[window.smdActive];
+    m.classList.add('smd-active');
+    m.scrollIntoView({ block: 'center', behavior: 'auto' });
+  };
+})();
 """#
 
     /// Inline scroll-sync bridge. Reports the top visible source line to Swift

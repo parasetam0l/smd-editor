@@ -57,12 +57,20 @@ struct DocumentView: View {
         .frame(minWidth: 480, minHeight: 320)
         // Force the whole window (titlebar, toolbar, status bar) to the chosen
         // appearance, not just the panes, so a forced light/dark theme is coherent.
-        .onAppear { NSApp.appearance = theme.appearance }
+        .onAppear {
+            NSApp.appearance = theme.appearance
+            find.model = document
+            find.viewMode = document.viewMode
+        }
         .onChange(of: theme) { _, newValue in NSApp.appearance = newValue.appearance }
         // Remember the mode for documents opened later; new documents still
         // start in split regardless.
         .onChange(of: document.viewMode) { _, newValue in
             UserDefaults.standard.set(newValue.rawValue, forKey: "viewMode")
+            // The find bar follows the mode: preview is find-only, and its
+            // matches live in the page rather than the editor.
+            find.viewMode = newValue
+            if find.isVisible { find.recompute() }
         }
 
         .toolbar {
@@ -127,7 +135,8 @@ struct DocumentView: View {
 
     private var preview: some View {
         MarkdownPreview(markdown: document.text, baseURL: document.fileURL,
-                        theme: theme, syncController: syncController)
+                        theme: theme, syncController: syncController,
+                        findController: find)
     }
 
     // MARK: - Status bar
