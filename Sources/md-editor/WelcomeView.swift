@@ -38,15 +38,6 @@ struct WelcomeView: View {
 
             Spacer()
 
-            Text("Write in\nMarkdown.")
-                .font(.system(size: 40, weight: .bold))
-                .fixedSize(horizontal: false, vertical: true)
-
-            Text("Edit and preview side by side,\nthen export to HTML or PDF.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .padding(.top, 10)
-
             VStack(spacing: 10) {
                 actionButton(title: "Open Markdown…", symbol: "folder",
                              shortcut: "⌘O", primary: true) {
