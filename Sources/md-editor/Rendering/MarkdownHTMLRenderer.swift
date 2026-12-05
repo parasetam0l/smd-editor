@@ -112,7 +112,11 @@ struct MarkdownHTMLRenderer {
             renderTableCell(cell)
 
         case let htmlBlock as HTMLBlock:
-            output += htmlBlock.rawHTML
+            // Raw HTML stays supported but answers to the same URL policy as
+            // the markup we render ourselves. Applied here, at the one place
+            // that knows the text is markup, so escaped code samples — whose
+            // href/src are literal text — are never scanned.
+            output += Self.neutralizeUnsafeUrls(in: htmlBlock.rawHTML)
 
         case is ThematicBreak:
             output += "<hr\(dataLine(markup, topLevel)) />\n"
@@ -147,8 +151,9 @@ struct MarkdownHTMLRenderer {
 
         case let link as Link:
             output += "<a"
-            if let destination = link.destination, !destination.isEmpty {
-                output += " href=\"\(escapeAttribute(destination))\""
+            if let destination = link.destination, !destination.isEmpty,
+               let href = Self.validatedLinkDestination(destination) {
+                output += " href=\"\(escapeAttribute(href))\""
             }
             if let title = link.title, !title.isEmpty {
                 output += " title=\"\(escapeAttribute(title))\""
@@ -159,8 +164,9 @@ struct MarkdownHTMLRenderer {
 
         case let image as Image:
             output += "<img"
-            if let source = image.source, !source.isEmpty {
-                output += " src=\"\(escapeAttribute(source))\""
+            if let source = image.source, !source.isEmpty,
+               let src = Self.validatedImageSource(source) {
+                output += " src=\"\(escapeAttribute(src))\""
             }
             let alt = image.plainText
             if !alt.isEmpty {
@@ -172,7 +178,7 @@ struct MarkdownHTMLRenderer {
             output += " />"
 
         case let inlineHTML as InlineHTML:
-            output += inlineHTML.rawHTML
+            output += Self.neutralizeUnsafeUrls(in: inlineHTML.rawHTML)
 
         case is LineBreak:
             output += "<br />\n"
@@ -256,6 +262,93 @@ struct MarkdownHTMLRenderer {
             .replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;")
+    }
+
+    // MARK: URL policy
+
+    /// Links may leave the preview only through protocols a browser handles
+    /// (http, https, mailto) or stay in-page (relative, fragment). Anything
+    /// executable or opaque (javascript:, data:, vbscript:, file:) becomes a
+    /// dead link rather than a loaded URL.
+    static func validatedLinkDestination(_ destination: String) -> String? {
+        guard let scheme = urlScheme(of: destination) else { return destination }
+        return ["http", "https", "mailto"].contains(scheme) ? destination : nil
+    }
+
+    /// Images may load over the network, from the document's own folder, or
+    /// as safe inline raster data; scripts and opaque payloads never load.
+    static func validatedImageSource(_ source: String) -> String? {
+        guard let scheme = urlScheme(of: source) else { return source }
+        if ["http", "https", "file"].contains(scheme) { return source }
+        if scheme == "data" {
+            let lowered = source.lowercased()
+            for kind in ["png", "jpeg", "jpg", "gif", "webp", "avif"]
+            where lowered.hasPrefix("data:image/\(kind)") {
+                return source
+            }
+        }
+        return nil
+    }
+
+    /// The scheme of a URL, or nil for a relative reference. A scheme is a
+    /// letter-led run of URL-safe characters before the first colon; the
+    /// payload after it may hold anything (data URLs are full of slashes),
+    /// so the slash test lives in the character set, not in the payload.
+    private static func urlScheme(of url: String) -> String? {
+        guard let colon = url.firstIndex(of: ":") else { return nil }
+        let prefix = url[url.startIndex..<colon]
+        guard !prefix.isEmpty,
+              let first = prefix.first, first.isLetter,
+              prefix.allSatisfy({ character in
+                  character.isLetter || character.isNumber
+                      || character == "+" || character == "-" || character == "."
+              })
+        else { return nil }
+        return String(prefix).lowercased()
+    }
+
+    /// Applied to raw HTML on its way out (see the `HTMLBlock` case): any
+    /// href or src attribute whose scheme fails the purpose policy is dropped
+    /// with its value, leaving the tag itself intact. Only ever call this on
+    /// text known to be markup — over a whole rendered fragment it would also
+    /// edit the literal `href="…"` inside a code sample.
+    static func neutralizeUnsafeUrls(in html: String) -> String {
+        let pattern = #"(href|src)\s*=\s*("([^"]*)"|'([^']*)')"#
+        guard let regex = try? NSRegularExpression(pattern: pattern,
+                                                   options: [.caseInsensitive])
+        else { return html }
+        let source = html as NSString
+        let matches = regex.matches(in: html,
+                                    range: NSRange(location: 0, length: source.length))
+        guard !matches.isEmpty else { return html }
+        let mutable = source.mutableCopy() as! NSMutableString
+        for match in matches.reversed() {
+            let attrName = match.range(at: 1)
+            let quoted = match.range(at: 2)
+            guard let valueRange = Range(match.range(at: 3), in: html)
+                ?? Range(match.range(at: 4), in: html) else { continue }
+            let value = String(html[valueRange])
+            let attr = html[Range(attrName, in: html)!].lowercased()
+            let ok = attr == "href"
+                ? validatedLinkDestination(value) != nil
+                : validatedImageSource(value) != nil
+            if !ok {
+                // Swallow exactly one adjacent space — the leading one when
+                // there is one, else the trailing — so <a href="bad">x</a>
+                // becomes <a>x</a> without welding neighbouring attributes
+                // together.
+                var start = attrName.location
+                var end = quoted.upperBound
+                if start > 0, mutable.character(at: start - 1) == 0x20 {
+                    start -= 1
+                } else if end < mutable.length, mutable.character(at: end) == 0x20 {
+                    end += 1
+                }
+                mutable.deleteCharacters(in: NSRange(location: start,
+                                                     length: end - start))
+            }
+        }
+        return mutable as String
     }
 
     private func escapeAttribute(_ string: String) -> String {

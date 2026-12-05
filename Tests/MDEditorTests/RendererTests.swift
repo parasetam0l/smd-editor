@@ -60,3 +60,84 @@ import Testing
 private func render(_ markdown: String) -> String {
     MarkdownHTMLRenderer.renderFragment(of: Document(parsing: markdown))
 }
+
+// MARK: URL policy (production-readiness audit P0-1)
+
+@Test func linkDestinationsFollowPurposePolicy() {
+    #expect(MarkdownHTMLRenderer.validatedLinkDestination("javascript:alert(1)") == nil)
+    #expect(MarkdownHTMLRenderer.validatedLinkDestination("data:text/html,x") == nil)
+    #expect(MarkdownHTMLRenderer.validatedLinkDestination("vbscript:x") == nil)
+    #expect(MarkdownHTMLRenderer.validatedLinkDestination("https://example.com/a")
+            == "https://example.com/a")
+    #expect(MarkdownHTMLRenderer.validatedLinkDestination("mailto:a@b.c") == "mailto:a@b.c")
+    #expect(MarkdownHTMLRenderer.validatedLinkDestination("relative/path.md")
+            == "relative/path.md")
+    #expect(MarkdownHTMLRenderer.validatedLinkDestination("#section") == "#section")
+}
+
+@Test func imageSourcesFollowPurposePolicy() {
+    #expect(MarkdownHTMLRenderer.validatedImageSource("data:image/png;base64,AAAA") != nil)
+    #expect(MarkdownHTMLRenderer.validatedImageSource("data:image/svg+xml,<svg/>") == nil)
+    #expect(MarkdownHTMLRenderer.validatedImageSource("javascript:x") == nil)
+    #expect(MarkdownHTMLRenderer.validatedImageSource("https://example.com/a.png") != nil)
+    #expect(MarkdownHTMLRenderer.validatedImageSource("images/a.png") == "images/a.png")
+    #expect(MarkdownHTMLRenderer.validatedImageSource("file:///tmp/a.png") != nil)
+}
+
+@Test func renderedLinksAndImagesDropUnsafeUrls() {
+    let html = render("[x](javascript:alert(1))\n\n![y](data:text/html,<script>)")
+    #expect(!html.contains("javascript:"))
+    #expect(!html.contains("data:text/html"))
+    // The dead link and the image stay, inert.
+    #expect(html.contains("<a>x</a>"))
+    #expect(html.contains("<img"))
+}
+
+@Test func codeSamplesKeepTheirLiteralAttributes() {
+    // The URL policy runs on markup only. A code sample that quotes an unsafe
+    // href is text, and scanning the whole fragment used to delete characters
+    // out of what the reader sees.
+    let fenced = render("```\n<a href=\"javascript:alert(1)\">x</a>\n```")
+    #expect(fenced.contains(#"href="javascript:alert(1)""#))
+
+    let inline = render(#"See `<a href="javascript:alert(1)">x</a>`."#)
+    #expect(inline.contains(#"href="javascript:alert(1)""#))
+}
+
+@Test func rawHtmlIsNeutralizedWhereItIsEmitted() {
+    // Not by a second pass over the fragment: the emit site applies it.
+    let html = render(#"<a href="javascript:alert(1)">x</a>"#)
+    #expect(!html.contains("javascript:"))
+    #expect(html.contains("<a>x</a>"))
+}
+
+@Test func pageGivesTheDocumentNoScriptAndKeepsTheBridgeOut() {
+    let page = PreviewPage.html(markdown: "# Title\n\ntext")
+    #expect(page.contains("Content-Security-Policy"))
+    #expect(page.contains("script-src 'none'"))
+    // The bridge arrives as an injected user script instead, so the policy
+    // cannot disarm scroll sync and find marks along with the document.
+    #expect(!page.contains("smdSetQuery"))
+    #expect(PreviewPage.bridgeScript.contains("smdSetQuery"))
+    #expect(PreviewPage.bridgeScript.contains("smdScrollToLine"))
+
+    // Raw HTML stays supported on the owner's decision: it reaches the page,
+    // where the policy leaves it inert rather than being stripped.
+    #expect(PreviewPage.html(markdown: "<script>window.pwned = 1</script>")
+        .contains("window.pwned"))
+}
+
+@Test func rawHtmlBlocksGetTheSamePolicy() {
+    let fragment = render(#"<a href="javascript:alert(1)">x</a>"#)
+    let neutralized = MarkdownHTMLRenderer.neutralizeUnsafeUrls(in: fragment)
+    #expect(!neutralized.contains("javascript:"))
+    #expect(neutralized.contains("<a>x</a>"))
+
+    let safe = MarkdownHTMLRenderer.neutralizeUnsafeUrls(
+        in: render(#"<a href="https://example.com">x</a>"#))
+    #expect(safe.contains(#"href="https://example.com""#))
+
+    // The page template wires the backstop in.
+    #expect(!PreviewPage.html(markdown: #"<img src="javascript:x">"#)
+        .contains("javascript:"))
+}

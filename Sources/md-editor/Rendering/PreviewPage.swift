@@ -1,3 +1,4 @@
+import AppKit
 import Markdown
 
 /// Builds the complete, self-contained HTML document loaded into the preview.
@@ -5,9 +6,38 @@ import Markdown
 /// Everything is inlined — no external fonts, scripts or CDNs — so the preview
 /// works offline and loads instantly. The stylesheet uses CSS custom properties
 /// so the same rules serve light, dark, and system appearance; `theme` picks
-/// which one is forced. A small inline script bridges scroll position to the
-/// editor via `data-line` anchors (see `ScrollSyncController`).
+/// which one is forced. A content security policy leaves the document no
+/// script at all; the bridge that reports scroll position to the editor over
+/// `data-line` anchors is injected alongside it (see `bridgeScript`).
 enum PreviewPage {
+    /// The system accent as CSS hex, so find marks follow the user's
+    /// primary colour instead of a baked-in hue.
+    static let accentHex: String = {
+        let c = NSColor.controlAccentColor.usingColorSpace(.sRGB) ?? .systemBlue
+        return String(format: "#%02X%02X%02X",
+                      Int(c.redComponent * 255),
+                      Int(c.greenComponent * 255),
+                      Int(c.blueComponent * 255))
+    }()
+
+    /// The preview's own scripts are injected as a user script (see
+    /// `bridgeScript`), which a page's CSP does not govern, so the document
+    /// can be given none: raw HTML in a markdown file cannot run script, open
+    /// a subframe, or reach the network beyond the image sources the renderer
+    /// already allows.
+    static let contentSecurityPolicy = "default-src 'none'; script-src 'none'; "
+        + "style-src 'unsafe-inline'; img-src https: http: data: file:;"
+        + " font-src 'none'; connect-src 'none'; media-src 'none';"
+        + " object-src 'none'; frame-src 'none'; base-uri 'none';"
+        + " form-action 'none'"
+
+    /// Scroll sync and find marks, injected at document end. They live outside
+    /// the document so `script-src 'none'` disarms the document's markup
+    /// without disarming the preview's own bridge.
+    static var bridgeScript: String {
+        syncScript + "\n" + findScript
+    }
+
     static func html(markdown: String, theme: Theme = .system) -> String {
         let document = Document(parsing: markdown)
         var fragment = MarkdownHTMLRenderer.renderFragment(of: document)
@@ -21,18 +51,16 @@ enum PreviewPage {
         <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta http-equiv="Content-Security-Policy" content="\(contentSecurityPolicy)">
         <style>
         \(stylesheet)
+        :root { --accent: \(Self.accentHex); }
         </style>
         </head>
         <body>
         <article class="markdown-body">
         \(fragment)
         </article>
-        <script>
-        \(syncScript)
-        \(findScript)
-        </script>
         </body>
         </html>
         """
@@ -53,6 +81,8 @@ enum PreviewPage {
   --divider: #d8dee4;
   --surface: #f4f4f7;
   --code-bg: rgba(175, 184, 193, 0.2);
+  /* Fallback; Swift injects the real system accent on every load. */
+  --accent: #0a84ff;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -214,13 +244,14 @@ tbody tr:nth-child(2n) { background-color: var(--surface); }
 .align-center { text-align: center; }
 .align-right { text-align: right; }
 
-/* Find-in-preview highlights (see findScript). */
+/* Find-in-preview highlights (see findScript). The accent is injected by
+   Swift from the system accent so marks follow the user's primary colour. */
 .smd-find {
-  background-color: rgba(250, 202, 78, 0.40);
+  background-color: color-mix(in srgb, var(--accent) 28%, transparent);
   border-radius: 2px;
 }
 .smd-find.smd-active {
-  background-color: var(--link);
+  background-color: var(--accent);
   color: #fff;
 }
 """#
@@ -258,9 +289,13 @@ tbody tr:nth-child(2n) { background-color: var(--surface); }
     var spans = document.querySelectorAll('span.smd-find');
     for (var i = 0; i < spans.length; i++) {
       var s = spans[i];
-      if (s.parentNode) {
-        s.parentNode.replaceChild(document.createTextNode(s.textContent), s);
-        s.parentNode.normalize();
+      // Hold the parent: replaceChild detaches the span, so asking it for
+      // its parent afterwards throws and would abort the whole clear -
+      // which left stale marks on every query after the first.
+      var p = s.parentNode;
+      if (p) {
+        p.replaceChild(document.createTextNode(s.textContent), s);
+        p.normalize();
       }
     }
     window.smdMarks = [];
@@ -278,6 +313,12 @@ tbody tr:nth-child(2n) { background-color: var(--surface); }
     for (var i = 0; i < nodes.length; i++) {
       markText(nodes[i], q, caseSensitive);
     }
+    // DOM surgery can leave spans detached (nodes split mid-walk); keep the
+    // walk list to marks that are really in the document so prev/next never
+    // steps onto a phantom.
+    window.smdMarks = window.smdMarks.filter(function (m) {
+      return m.isConnected;
+    });
     if (window.smdMarks.length) window.smdStep(1);
   };
 
