@@ -222,20 +222,35 @@ struct WelcomeView: View {
     }
 
     private var searchField: some View {
-        // Liquid glass, same material as the find bar and the toolbar.
-        GlassBackdrop(cornerRadius: WelcomeTokens.Metric.radiusSmall) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                TextField("Search", text: $query)
-                    .textFieldStyle(.plain)
-                    .font(.callout)
-                    .frame(width: 120)
-            }
-            .padding(.horizontal, 9)
+        // Recessed like the system's search fields: darker than the canvas
+        // in dark mode (glass brightens, which reads as a raised slab),
+        // moderate radius, hairline border, and roomy vertical padding so
+        // the placeholder never crowds the edges.
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            TextField("Search", text: $query)
+                .textFieldStyle(.plain)
+                .font(.callout)
+                .frame(width: 130)
         }
-        .frame(height: 28)
+        .padding(.horizontal, 10)
+        .frame(height: 30)
+        .background(
+            RoundedRectangle(cornerRadius: WelcomeTokens.Metric.radiusSmall, style: .continuous)
+                .fill(insetFill)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: WelcomeTokens.Metric.radiusSmall, style: .continuous)
+                .strokeBorder(WelcomeTokens.hairline, lineWidth: 1)
+        )
+    }
+
+    /// Recessed fill: darker than the canvas in dark mode, a whisper of
+    /// black in light — the direction system search fields sink in.
+    @MainActor private var insetFill: Color {
+        WelcomeTokens.isDark ? Color.black.opacity(0.22) : Color.black.opacity(0.04)
     }
 
     private func row(_ url: URL) -> some View {
