@@ -60,10 +60,7 @@ struct WelcomeView: View {
 
             Spacer()
         }
-        // Extra top inset keeps content clear of the titlebar / traffic lights.
-        .padding(.horizontal, 20)
-        .padding(.top, 44)
-        .padding(.bottom, 20)
+        .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // Subtle glass sheen (view-level; window-level frosted glass crashes
         // on macOS 26).
@@ -128,9 +125,7 @@ struct WelcomeView: View {
             }
             Spacer()
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 44)
-        .padding(.bottom, 20)
+        .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
