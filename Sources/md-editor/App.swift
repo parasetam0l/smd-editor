@@ -60,8 +60,9 @@ private extension AppDelegate {
 
 
 
-    /// Non-opaque window with a transparent, full-size titlebar so the
-    /// document's backdrop runs under the toolbar (liquid-glass look).
+    /// Opaque window with a transparent, full-size titlebar and a unified
+    /// toolbar; the solid theme background keeps the surface from showing
+    /// through.
     ///
     /// macOS 26 raises an EXC_BREAKPOINT trap when a window's style mask is
     /// mutated re-entrantly during the launch/display cycle, so the work is
@@ -74,13 +75,14 @@ private extension AppDelegate {
                     window.styleMask.insert(.fullSizeContentView)
                 }
                 window.titlebarAppearsTransparent = true
-                window.isOpaque = false
-                window.backgroundColor = .clear
-                // NOTE: we deliberately do NOT replace the window's contentView
-                // with an NSVisualEffectView here. On macOS 26 reparenting the
-                // SwiftUI content view into a behindWindow effect view breaks a
-                // system remote view and crashes with an EXC_BREAKPOINT in
-                // ViewBridge. The document's own backdrop supplies the surface.
+                // Solid, theme-aware backdrop. An earlier frosted look cleared
+                // the window and wrapped it in a behindWindow NSVisualEffectView,
+                // but on macOS 26 reparenting the SwiftUI content into that view
+                // breaks a system remote view and traps (EXC_BREAKPOINT in
+                // ViewBridge); clearing it without the effect left the window
+                // fully transparent. A solid background is stable and opaque.
+                window.isOpaque = true
+                window.backgroundColor = .windowBackgroundColor
             }
         }
     }
