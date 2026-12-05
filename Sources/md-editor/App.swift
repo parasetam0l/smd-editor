@@ -91,27 +91,29 @@ private extension AppDelegate {
         }
     }
 
-    /// One-time prompt offering to become the default .md viewer. macOS does
-    /// not allow an app to set itself default programmatically, so we explain
-    /// and offer to reveal a Markdown file for Get Info > Open With.
+    /// One-time prompt offering to become the default .md viewer. macOS 12+
+    /// lets an app *ask* to be made default via NSWorkspace; on macOS 26.4+
+    /// the system shows its own confirmation dialog, so one tap is enough.
     @MainActor
     static func offerDefaultViewerIfNeeded() {
         let key = "hasOfferedDefaultViewer"
         guard !UserDefaults.standard.bool(forKey: key) else { return }
         UserDefaults.standard.set(true, forKey: key)
+        // Nothing to offer if we already are the default.
+        guard !DefaultMarkdownApp.isDefault else { return }
 
         let alert = NSAlert()
         alert.messageText = "Make sMD Editor the default app for Markdown?"
         alert.informativeText = """
-        macOS only lets you pick the default app yourself: right-click any .md \
-        file > Get Info > Open with: sMD Editor > Change All…  We can highlight a \
-        Markdown file in Finder to get you started.
+        sMD Editor can open .md files by default. macOS will ask you to \
+        confirm. You can change this later in Settings.
         """
-        alert.addButton(withTitle: "Show me a .md")
+        alert.addButton(withTitle: "Make default")
         alert.addButton(withTitle: "Not now")
-        if alert.runModal() == .alertFirstButtonReturn,
-           let sample = Bundle.main.url(forResource: "sample", withExtension: "md") {
-            NSWorkspace.shared.activateFileViewerSelecting([sample])
+        if alert.runModal() == .alertFirstButtonReturn {
+            Task { @MainActor in
+                await DefaultMarkdownApp.makeDefault()
+            }
         }
     }
 }

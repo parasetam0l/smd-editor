@@ -15,8 +15,6 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
 cp ".build/release/$APP_NAME" "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 cp Resources/Info.plist "$APP_BUNDLE/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
-# Bundled sample so the default-viewer prompt can point at a real .md file.
-cp sample.md "$APP_BUNDLE/Contents/Resources/sample.md"
 
 # Sign with Developer ID when available (needed for Quick Look extensions,
 # Gatekeeper, and notarization); fall back to ad-hoc for local dev.

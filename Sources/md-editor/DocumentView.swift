@@ -213,6 +213,7 @@ struct DocumentView: View {
 struct SettingsView: View {
     @Binding var theme: Theme
     @Binding var syncEnabled: Bool
+    @State private var isMarkdownDefault = DefaultMarkdownApp.isDefault
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -246,6 +247,31 @@ struct SettingsView: View {
                     Toggle("", isOn: $syncEnabled)
                         .labelsHidden()
                         .toggleStyle(.switch)
+                }
+            }
+
+            settingsGroup("Default app") {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Open .md files in sMD Editor")
+                        Text(isMarkdownDefault
+                             ? "sMD Editor is the default for Markdown."
+                             : "Let macOS make sMD Editor the default for .md files.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if isMarkdownDefault {
+                        Label("Default", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                    } else {
+                        Button("Make default") {
+                            Task {
+                                await DefaultMarkdownApp.makeDefault()
+                                isMarkdownDefault = DefaultMarkdownApp.isDefault
+                            }
+                        }
+                    }
                 }
             }
 
