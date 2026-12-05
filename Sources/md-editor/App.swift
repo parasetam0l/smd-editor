@@ -97,6 +97,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         }
     }
 
+    /// Finder double-click / "Open With" / default-viewer routing. These
+    /// documents end the app when the last window closes, not the welcome.
+    func application(_ sender: NSApplication, open urls: [URL]) {
+        MainActor.assumeIsolated {
+            AppDelegate.everOpenedFromFinder = true
+            for url in urls {
+                DocumentWindowManager.shared.open(url: url, origin: .finder)
+            }
+        }
+    }
+
+    /// A Dock-click / reopen with no visible windows brings the welcome back.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            MainActor.assumeIsolated {
+                AppDelegate.welcomeUserClosed = false
+                AppDelegate.maybeShowWelcome()
+            }
+        }
+        return true
+    }
+
+    /// Closing the welcome with the red button dismisses it for good (until a
+    /// document takes focus or the app relaunches) instead of re-opening it;
+    /// with no other window left, the app quits rather than running headless.
+    func windowWillClose(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            guard let closing = notification.object as? NSWindow else { return }
+            // The settings window can be closed by its X button mid-modal
+            // session; drop the reference so the next show recreates it.
+            if closing === AppDelegate.settingsWindow {
+                AppDelegate.settingsWindow = nil
+                return
+            }
+            guard closing === AppDelegate.welcomeWindow else { return }
+            AppDelegate.welcomeUserClosed = true
+            AppDelegate.welcomeWindow = nil
+            let otherWindow = NSApp.windows.contains { w in
+                w !== closing && w.isVisible && !AppDelegate.isPanelWindow(w)
+            }
+            if !otherWindow {
+                NSApp.terminate(nil)
+            }
+        }
+    }
+
+    // MARK: Menu bar
+
     func buildMenuBar() {
         let main = NSMenu()
 

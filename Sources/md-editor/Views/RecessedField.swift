@@ -6,16 +6,18 @@ import SwiftUI
 /// hairline border. Shared by the welcome search and the find bar so both
 /// read as fields, not chrome.
 struct RecessedField<Content: View>: View {
+    var height: CGFloat = 30
+    var horizontalPadding: CGFloat = 10
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         content()
-            .padding(.horizontal, 10)
-            .frame(height: 30)
+            .padding(.horizontal, horizontalPadding)
+            .frame(height: height)
             .background(
                 RoundedRectangle(cornerRadius: WelcomeTokens.Metric.radiusSmall,
                                  style: .continuous)
-                    .fill(fill)
+                    .fill(Self.fill)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: WelcomeTokens.Metric.radiusSmall,
@@ -24,7 +26,7 @@ struct RecessedField<Content: View>: View {
             )
     }
 
-    @MainActor private var fill: Color {
+    @MainActor static var fill: Color {
         WelcomeTokens.isDark ? Color.black.opacity(0.22) : Color.black.opacity(0.04)
     }
 }

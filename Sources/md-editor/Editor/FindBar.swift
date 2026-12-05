@@ -1,15 +1,18 @@
 import SwiftUI
 
-/// The find/replace row: controls sit directly on the window chrome (like a
-/// toolbar row) and the query / replacement inputs use the same recessed
-/// field language as the welcome search — no full-width slab.
+/// The find/replace widget: one recessed container holding the whole
+/// instrument — query field, case toggle, previous/next, count, and (in
+/// replace mode) the replacement field with its actions — with the close
+/// button adjacent at the trailing end instead of marooned at the window
+/// edge. Groups are separated by hairlines, the way a unified control
+/// reads on a toolbar.
 struct FindBar: View {
     @ObservedObject var controller: FindController
     @FocusState private var searchFocused: Bool
 
     var body: some View {
-        HStack(spacing: 8) {
-            RecessedField {
+        RecessedField(height: 32, horizontalPadding: 0) {
+            HStack(spacing: 0) {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
                         .font(.caption)
@@ -18,61 +21,67 @@ struct FindBar: View {
                         .textFieldStyle(.plain)
                         .font(.body)
                         .focused($searchFocused)
-                        .frame(minWidth: 60, maxWidth: 150)
+                        .frame(minWidth: 80, maxWidth: 180)
                         .onSubmit { controller.nextMatch() }
                         .onChange(of: controller.query) { _, _ in controller.recompute() }
                 }
-            }
+                .padding(.leading, 10)
 
-            caseButton
+                groupDivider
 
-            Button(action: { controller.previousMatch() }) {
-                Image(systemName: "chevron.up")
-            }
-            .help("Find Previous (⇧⌘G)")
-            .disabled(controller.matchCount == 0)
+                caseButton
 
-            Button(action: { controller.nextMatch() }) {
-                Image(systemName: "chevron.down")
-            }
-            .help("Find Next (⌘G)")
-            .disabled(controller.matchCount == 0)
+                iconButton("chevron.up", "Find Previous (⇧⌘G)",
+                           disabled: controller.matchCount == 0) {
+                    controller.previousMatch()
+                }
+                iconButton("chevron.down", "Find Next (⌘G)",
+                           disabled: controller.matchCount == 0) {
+                    controller.nextMatch()
+                }
 
-            if !controller.isReplaceMode {
                 Text(countLabel)
                     .font(.caption)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
-                    .frame(minWidth: 44, alignment: .leading)
-            }
+                    .frame(minWidth: 40, alignment: .leading)
+                    .padding(.trailing, 6)
 
-            if controller.isReplaceMode && controller.allowsReplace {
-                RecessedField {
+                if controller.isReplaceMode && controller.allowsReplace {
+                    groupDivider
                     TextField("Replace", text: $controller.replacement)
                         .textFieldStyle(.plain)
                         .font(.body)
-                        .frame(minWidth: 60, maxWidth: 130)
+                        .frame(width: 120)
+                        .padding(.leading, 8)
+                    textButton("Replace", disabled: controller.matchCount == 0) {
+                        controller.replaceCurrent()
+                    }
+                    textButton("All", disabled: controller.matchCount == 0) {
+                        controller.replaceAll()
+                    }
                 }
 
-                Button("Replace") { controller.replaceCurrent() }
-                    .disabled(controller.matchCount == 0)
-                Button("All") { controller.replaceAll() }
-                    .disabled(controller.matchCount == 0)
-            }
+                groupDivider
 
-            Spacer(minLength: 0)
-
-            Button(action: { controller.hide() }) {
-                Image(systemName: "xmark")
+                iconButton("xmark", "Close (Esc)", disabled: false) {
+                    controller.hide()
+                }
+                .keyboardShortcut(.cancelAction)
             }
-            .help("Close (Esc)")
-            .keyboardShortcut(.cancelAction)
         }
-        .font(.caption)
-        .buttonStyle(.borderless)
-        .padding(.horizontal, 12)
         .frame(height: 44)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
         .onAppear { searchFocused = true }
+    }
+
+    // MARK: Pieces
+
+    private var groupDivider: some View {
+        Divider()
+            .frame(height: 16)
+            .overlay(WelcomeTokens.hairline)
     }
 
     private var caseButton: some View {
@@ -83,8 +92,8 @@ struct FindBar: View {
             Text("Aa")
                 .font(.caption.weight(.semibold))
                 .monospaced()
-                .padding(.horizontal, 4)
-                .padding(.vertical, 2)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
                 .background(
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .fill(controller.matchCase
@@ -93,6 +102,29 @@ struct FindBar: View {
         }
         .buttonStyle(.borderless)
         .help("Match case")
+    }
+
+    private func iconButton(_ symbol: String, _ help: String, disabled: Bool,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.caption)
+                .frame(width: 24, height: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(disabled ? Color.secondary.opacity(0.5) : Color.primary)
+        .disabled(disabled)
+        .help(help)
+    }
+
+    private func textButton(_ title: String, disabled: Bool,
+                            action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .font(.caption)
+            .buttonStyle(.borderless)
+            .disabled(disabled)
+            .padding(.horizontal, 6)
     }
 
     private var countLabel: String {
