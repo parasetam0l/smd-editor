@@ -373,11 +373,15 @@ struct WelcomeView: View {
 /// welcome window is an AppKit-hosted NSHostingView).
 struct SettingsWindowView: View {
     @AppStorage("theme") private var theme: Theme = .system
-    @State private var syncEnabled = true
+    @AppStorage("syncEnabled") private var syncEnabled = true
 
     var body: some View {
         SettingsView(theme: $theme, syncEnabled: $syncEnabled) {
             AppDelegate.closeSettings()
         }
+        // Apply the theme app-wide, like the document sheet does: with only
+        // the welcome open, nothing else would repaint the app.
+        .onAppear { NSApp.appearance = theme.appearance }
+        .onChange(of: theme) { _, newValue in NSApp.appearance = newValue.appearance }
     }
 }

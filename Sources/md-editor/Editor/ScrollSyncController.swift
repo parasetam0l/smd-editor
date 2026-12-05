@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 
 /// Coordinates scroll position between the source editor and the preview.
@@ -12,8 +13,28 @@ import WebKit
 /// scrolling one side is never throttled by its own sync.
 @MainActor
 final class ScrollSyncController: ObservableObject {
-    /// Whether scroll sync is currently active. Toggled from the toolbar.
+    /// Whether scroll sync is currently active. Toggled from the toolbar and
+    /// the settings pane; persisted so the standalone settings window (which
+    /// has no document) drives the same setting.
     @Published var isEnabled: Bool = true
+
+    private var defaultsCancellable: AnyCancellable?
+
+    init() {
+        isEnabled = UserDefaults.standard.object(forKey: "syncEnabled") as? Bool ?? true
+        defaultsCancellable = $isEnabled.dropFirst().sink {
+            UserDefaults.standard.set($0, forKey: "syncEnabled")
+        }
+        // The settings window writes the default directly; mirror it here so
+        // open documents follow without reopening.
+        NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            let saved = UserDefaults.standard.object(forKey: "syncEnabled") as? Bool
+            if let saved, saved != self.isEnabled { self.isEnabled = saved }
+        }
+    }
 
     weak var editorTextView: NSTextView?
     weak var webView: WKWebView?

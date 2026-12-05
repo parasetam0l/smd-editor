@@ -25,6 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             AppDelegate.shared = self
             AppDelegate.launchTime = Date()
             AppDelegate.welcomeUserClosed = false
+            // Open in the saved theme even before any document window exists.
+            AppDelegate.applySavedTheme()
             AppDelegate.markAllWindowsNonRestorable()
             AppDelegate.configureWindowChrome()
         }
@@ -55,7 +57,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 // A document taking focus means a future last-window-close
                 // should be allowed to bring the welcome back; a stray launch
                 // panel must not re-arm it or steal the welcome's place.
-                if !AppDelegate.isPanelWindow(key) {
+                // Settings taking focus must not dismiss the welcome behind
+                // it; only a document focus does.
+                if !AppDelegate.isPanelWindow(key), key !== AppDelegate.settingsWindow {
                     AppDelegate.hideWelcome()
                     AppDelegate.welcomeUserClosed = false
                 }
@@ -87,6 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             try? await Task.sleep(nanoseconds: 400_000_000)
             AppDelegate.closeStrayUntitledWindowIfNeeded()
             AppDelegate.closeAutomaticOpenPanel()
+            AppDelegate.applySavedTheme()
             AppDelegate.maybeShowWelcome()
             // The panel's app-side window attaches a beat after it spawns
             // (the service is async), so sweep again as it settles and make
@@ -98,15 +103,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         // Kill the launch open panel the instant it appears. Sweeps alone
         // leave a visible flash (the panel may not take key focus, and can
-        // spawn between sweeps); a 30ms poll cancels it within one tick.
+        // spawn between sweeps); a 10ms poll cancels it within one tick.
         Task { @MainActor in
-            for _ in 0..<84 {
+            for _ in 0..<250 {
                 if let panel = NSApp.windows.first(where: { AppDelegate.isPanelWindow($0) }) {
                     panel.orderOut(nil)
                     AppDelegate.closeAutomaticOpenPanel()
                     break
                 }
-                try? await Task.sleep(nanoseconds: 30_000_000)
+                try? await Task.sleep(nanoseconds: 10_000_000)
             }
         }
         // Once, ask to become the default .md viewer (macOS requires the user
@@ -156,6 +161,14 @@ extension AppDelegate {
     /// Launch timestamp, used to scope the launch-panel suppression.
     static var launchTime = Date()
 
+    /// Apply the saved theme to the whole app. Re-asserted at a few points
+    /// because SwiftUI's scene setup can otherwise reset the appearance.
+    static func applySavedTheme() {
+        let theme = Theme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "")
+            ?? .system
+        NSApp.appearance = theme.appearance
+    }
+
     static func markAllWindowsNonRestorable() {
         for window in NSApp.windows { window.isRestorable = false }
     }
@@ -203,6 +216,7 @@ extension AppDelegate {
             }
             welcomeWindow = win
         }
+        applySavedTheme()
         welcomeWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
