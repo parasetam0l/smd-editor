@@ -78,6 +78,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             Task { @MainActor in
                 // Let the window finish tearing down before deciding.
                 try? await Task.sleep(nanoseconds: 50_000_000)
+                AppDelegate.afterWindowTeardown()
+            }
+        }
+        // A Finder launch delivers its open event around didFinishLaunching;
+        // give it a beat so a Finder session never flashes the welcome.
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            if !AppDelegate.everOpenedFromFinder {
                 AppDelegate.maybeShowWelcome()
             }
         }
@@ -89,11 +97,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         }
     }
 
-    /// Finder double-click / "Open With" / default-viewer routing.
+    /// Finder double-click / "Open With" / default-viewer routing. These
+    /// documents end the app when the last window closes, not the welcome.
     func application(_ sender: NSApplication, open urls: [URL]) {
         MainActor.assumeIsolated {
+            AppDelegate.everOpenedFromFinder = true
             for url in urls {
-                DocumentWindowManager.shared.open(url: url)
+                DocumentWindowManager.shared.open(url: url, origin: .finder)
             }
         }
     }
@@ -244,11 +254,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     }
 
     @objc func newDocumentMenu(_ sender: Any?) {
-        DocumentWindowManager.shared.newUntitled()
+        DocumentWindowManager.shared.newUntitled(origin: AppDelegate.defaultDocumentOrigin)
     }
 
     @objc func openDocumentMenu(_ sender: Any?) {
-        DocumentWindowManager.shared.openDocumentPanel()
+        DocumentWindowManager.shared.openDocumentPanel(origin: AppDelegate.defaultDocumentOrigin)
     }
 
     @objc func closeDocumentMenu(_ sender: Any?) {
@@ -291,7 +301,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
     @objc func openRecentMenu(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? URL else { return }
-        DocumentWindowManager.shared.open(url: url)
+        DocumentWindowManager.shared.open(url: url, origin: AppDelegate.defaultDocumentOrigin)
     }
 
     @objc func clearRecentsMenu(_ sender: Any?) {
@@ -351,6 +361,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
 extension AppDelegate {
     /// The live delegate instance, kept for menu targets and window delegates.
     static weak var shared: AppDelegate?
+
+    /// Set once a Finder / open-file event arrives: such a session ends with
+    /// the app instead of returning to the welcome.
+    static var everOpenedFromFinder = false
+
+    /// Origin for documents opened through the menus: Finder sessions stay
+    /// Finder sessions, welcome sessions stay welcome sessions.
+    static var defaultDocumentOrigin: DocumentOrigin {
+        everOpenedFromFinder ? .finder : .welcome
+    }
+
+    /// Origin of the most recently closed document window.
+    static var lastClosedDocumentOrigin: DocumentOrigin?
+
+    /// After a window closes: with documents left, nothing to do; with the
+    /// last document gone, a Finder-origin close quits the app outright and
+    /// anything else brings the welcome back.
+    static func afterWindowTeardown() {
+        let hasDocumentWindow = NSApp.windows.contains { window in
+            window !== welcomeWindow && window !== settingsWindow
+                && window.isVisible && !isPanelWindow(window)
+        }
+        guard !hasDocumentWindow else { return }
+        let origin = lastClosedDocumentOrigin
+        lastClosedDocumentOrigin = nil
+        if origin == .finder {
+            NSApp.terminate(nil)
+            return
+        }
+        maybeShowWelcome()
+    }
 
     /// Apply the saved theme to the whole app. Re-asserted at a few points
     /// because SwiftUI's scene setup can otherwise reset the appearance.

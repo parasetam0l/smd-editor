@@ -2,6 +2,14 @@ import AppKit
 import Combine
 import SwiftUI
 
+/// Where a document window came from. Decides what happens when it closes:
+/// welcome-origin documents bring the welcome back, Finder-origin ones end
+/// the app once the last window is gone.
+enum DocumentOrigin {
+    case welcome
+    case finder
+}
+
 /// Owns the document windows: one window per open file (plus untitled
 /// buffers), deduped by URL, with the native dirty dot, proxy icon, an
 /// unsaved-changes guard on close, and the shared window chrome. This replaces
@@ -17,7 +25,7 @@ final class DocumentWindowManager: NSObject, NSWindowDelegate {
         controllers.first { $0.window === NSApp.keyWindow }
     }
 
-    func open(url: URL) {
+    func open(url: URL, origin: DocumentOrigin = .welcome) {
         if let existing = controllers.first(where: { $0.model.fileURL == url }) {
             existing.window?.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -25,7 +33,7 @@ final class DocumentWindowManager: NSObject, NSWindowDelegate {
         }
         do {
             let model = try MarkdownDocument.open(url: url)
-            makeController(model: model)
+            makeController(model: model, origin: origin)
             NSDocumentController.shared.noteNewRecentDocumentURL(url)
         } catch {
             let alert = NSAlert()
@@ -35,30 +43,29 @@ final class DocumentWindowManager: NSObject, NSWindowDelegate {
         }
     }
 
-    func newUntitled() {
-        makeController(model: MarkdownDocument())
+    func newUntitled(origin: DocumentOrigin = .welcome) {
+        makeController(model: MarkdownDocument(), origin: origin)
     }
 
-    func openDocumentPanel() {
+    func openDocumentPanel(origin: DocumentOrigin = .welcome) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = MarkdownDocument.readableContentTypes
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         if panel.runModal() == .OK, let url = panel.url {
-            open(url: url)
+            open(url: url, origin: origin)
         }
     }
 
-    private func makeController(model: MarkdownDocument) {
-        let controller = DocumentWindowController(model: model)
+    private func makeController(model: MarkdownDocument, origin: DocumentOrigin) {
+        let controller = DocumentWindowController(model: model, origin: origin)
         controllers.append(controller)
         controller.window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    func windowWillClose(_ notification: Notification) {
-        guard let win = notification.object as? NSWindow else { return }
-        controllers.removeAll { $0.window === win }
+    func remove(_ controller: DocumentWindowController) {
+        controllers.removeAll { $0 === controller }
     }
 }
 
@@ -67,11 +74,13 @@ final class DocumentWindowManager: NSObject, NSWindowDelegate {
 @MainActor
 final class DocumentWindowController: NSObject, NSWindowDelegate {
     let model: MarkdownDocument
+    let origin: DocumentOrigin
     private var cancellable: AnyCancellable?
     private(set) var window: NSWindow?
 
-    init(model: MarkdownDocument) {
+    init(model: MarkdownDocument, origin: DocumentOrigin = .welcome) {
         self.model = model
+        self.origin = origin
         super.init()
         let win = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1000, height: 680),
@@ -126,6 +135,13 @@ final class DocumentWindowController: NSObject, NSWindowDelegate {
     }
 
     // MARK: Close guard
+
+    /// The window's delegate, so this is where the closing origin is recorded
+    /// for the teardown hook (welcome vs quit).
+    func windowWillClose(_ notification: Notification) {
+        AppDelegate.lastClosedDocumentOrigin = origin
+        DocumentWindowManager.shared.remove(self)
+    }
 
     /// Unsaved-changes guard: Save / Don't Save / Cancel.
     func windowShouldClose(_ sender: NSWindow) -> Bool {

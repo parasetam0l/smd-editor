@@ -54,7 +54,7 @@ struct WelcomeView: View {
                 _ = provider.loadObject(ofClass: URL.self) { url, _ in
                     guard let url else { return }
                     DispatchQueue.main.async {
-                        documents.openDocument(withContentsOf: url, display: true) { _, _, _ in }
+                        DocumentWindowManager.shared.open(url: url, origin: .welcome)
                     }
                 }
             }
@@ -113,11 +113,11 @@ struct WelcomeView: View {
             VStack(spacing: 8) {
                 actionButton(id: "new", title: "New Markdown", symbol: "doc.badge.plus",
                              shortcut: "⌘N", primary: true) {
-                    DocumentWindowManager.shared.newUntitled()
+                    DocumentWindowManager.shared.newUntitled(origin: .welcome)
                 }
                 actionButton(id: "open", title: "Open Markdown…", symbol: "folder",
                              shortcut: "⌘O", primary: false) {
-                    DocumentWindowManager.shared.openDocumentPanel()
+                    DocumentWindowManager.shared.openDocumentPanel(origin: .welcome)
                 }
             }
             .padding(.top, 24)
@@ -337,7 +337,7 @@ struct WelcomeView: View {
     }
 
     private func open(_ url: URL) {
-        DocumentWindowManager.shared.open(url: url)
+        DocumentWindowManager.shared.open(url: url, origin: .welcome)
     }
 
     private func move(_ delta: Int) {
