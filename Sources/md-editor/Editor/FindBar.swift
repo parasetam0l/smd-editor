@@ -43,16 +43,12 @@ struct FindBar: View {
                     .frame(height: 30)
                 }
 
-                caseButton
+                // Prev/next directly after the input, as joined glass
+                // segments - the same component language as the view-mode
+                // control in the titlebar.
+                navSegments
 
-                iconButton("chevron.up", "Find Previous (⇧⌘G)",
-                           disabled: controller.matchCount == 0) {
-                    controller.previousMatch()
-                }
-                iconButton("chevron.down", "Find Next (⌘G)",
-                           disabled: controller.matchCount == 0) {
-                    controller.nextMatch()
-                }
+                caseButton
 
                 if controller.isReplaceMode && controller.allowsReplace {
                     GlassBackdrop {
@@ -84,6 +80,40 @@ struct FindBar: View {
     }
 
     // MARK: Pieces
+
+    /// Prev/next as two joined segments inside one glass capsule.
+    private var navSegments: some View {
+        GlassBackdrop {
+            HStack(spacing: 0) {
+                segmentButton("chevron.up", "Find Previous (⇧⌘G)",
+                              disabled: controller.matchCount == 0) {
+                    controller.previousMatch()
+                }
+                Rectangle()
+                    .fill(WelcomeTokens.hairline)
+                    .frame(width: 1, height: 16)
+                segmentButton("chevron.down", "Find Next (⌘G)",
+                              disabled: controller.matchCount == 0) {
+                    controller.nextMatch()
+                }
+            }
+            .frame(height: 30)
+        }
+    }
+
+    private func segmentButton(_ symbol: String, _ help: String, disabled: Bool,
+                               action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.caption)
+                .frame(width: 30, height: 30)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(disabled ? Color.secondary.opacity(0.5) : Color.primary)
+        .disabled(disabled)
+        .help(help)
+    }
 
     private var caseButton: some View {
         Button(action: {
