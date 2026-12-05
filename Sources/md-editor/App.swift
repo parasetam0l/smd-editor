@@ -29,15 +29,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
         ) { _ in
             Task { @MainActor in
+                // If the welcome window itself took focus, leave it alone.
+                if NSApp.keyWindow === AppDelegate.welcomeWindow { return }
                 AppDelegate.markKeyWindowNonRestorable()
                 AppDelegate.configureWindowChrome()
+                AppDelegate.hideWelcome()
+            }
+        }
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: nil, queue: .main
+        ) { _ in
+            Task { @MainActor in
+                // Let the window finish tearing down before deciding.
+                try? await Task.sleep(nanoseconds: 50_000_000)
+                AppDelegate.maybeShowWelcome()
             }
         }
         // DocumentGroup also opens a blank "Untitled" window at launch; when a
-        // real document window is present, drop the stray empty one.
+        // real document window is present, drop the stray empty one and any
+        // automatic open panel, then show the welcome screen if nothing else.
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 400_000_000)
             AppDelegate.closeStrayUntitledWindowIfNeeded()
+            AppDelegate.closeAutomaticOpenPanel()
+            AppDelegate.maybeShowWelcome()
         }
         // Once, ask to become the default .md viewer (macOS requires the user
         // to confirm, so this offers guidance rather than forcing it).
@@ -45,6 +60,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try? await Task.sleep(nanoseconds: 800_000_000)
             AppDelegate.offerDefaultViewerIfNeeded()
         }
+    }
+
+    /// A Dock-click / reopen with no visible windows brings the welcome back.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            MainActor.assumeIsolated { AppDelegate.maybeShowWelcome() }
+        }
+        return true
     }
 }
 
@@ -56,6 +79,49 @@ private extension AppDelegate {
 
     static func markKeyWindowNonRestorable() {
         for window in NSApp.windows where window.isKeyWindow { window.isRestorable = false }
+    }
+
+    // MARK: Welcome screen
+
+    /// The single reusable welcome window (nil until first shown).
+    static var welcomeWindow: NSWindow?
+
+    static func showWelcome() {
+        if welcomeWindow == nil {
+            let win = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 820, height: 520),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                backing: .buffered, defer: false)
+            win.title = "sMD Editor"
+            win.isReleasedWhenClosed = false
+            win.contentView = NSHostingView(rootView: WelcomeView())
+            win.center()
+            welcomeWindow = win
+        }
+        welcomeWindow?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    static func hideWelcome() {
+        welcomeWindow?.orderOut(nil)
+    }
+
+    /// Show the welcome screen only when no document window is present.
+    static func maybeShowWelcome() {
+        let hasDocumentWindow = NSApp.windows.contains { window in
+            window !== welcomeWindow
+                && window.isVisible
+                && !(window is NSOpenPanel)
+                && !(window is NSSavePanel)
+        }
+        if hasDocumentWindow { hideWelcome() } else { showWelcome() }
+    }
+
+    /// Dismiss an open/save panel that appeared without a user action.
+    static func closeAutomaticOpenPanel() {
+        for window in NSApp.windows where window is NSOpenPanel || window is NSSavePanel {
+            window.close()
+        }
     }
 
 
@@ -70,7 +136,7 @@ private extension AppDelegate {
     static func configureWindowChrome() {
         Task { @MainActor in
             for window in NSApp.windows {
-                guard window.contentView != nil else { continue }
+                guard window !== welcomeWindow, window.contentView != nil else { continue }
                 if !window.styleMask.contains(.fullSizeContentView) {
                     window.styleMask.insert(.fullSizeContentView)
                 }
