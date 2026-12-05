@@ -2,25 +2,35 @@ import SwiftUI
 import AppKit
 
 /// The launch / no-document welcome screen: a hero pane on the left with the
-/// brand and primary actions, and a recent-documents list on the right.
+/// brand and primary actions, a recent-documents list on the right, and a
+/// status bar that mirrors the document window's.
 struct WelcomeView: View {
     @State private var recentURLs: [URL] = []
+    @AppStorage("theme") private var theme: Theme = .system
+    @State private var syncEnabled = true
+    @State private var showSettings = false
 
     private var documents: NSDocumentController { .shared }
 
     var body: some View {
-        HStack(spacing: 0) {
-            heroPane
-                .frame(width: 320)
-                .padding(28)
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                heroPane
+                    .frame(width: 320)
+
+                Divider()
+
+                recentPane
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
 
             Divider()
-
-            recentPane
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(28)
+            statusBar
         }
         .frame(minWidth: 760, minHeight: 480)
+        .sheet(isPresented: $showSettings) {
+            SettingsView(theme: $theme, syncEnabled: $syncEnabled)
+        }
         .onAppear(perform: refreshRecents)
     }
 
@@ -36,8 +46,6 @@ struct WelcomeView: View {
                     .font(.title2.weight(.semibold))
             }
 
-            Spacer()
-
             VStack(spacing: 10) {
                 actionButton(title: "Open Markdown…", symbol: "folder",
                              shortcut: "⌘O", primary: true) {
@@ -52,7 +60,16 @@ struct WelcomeView: View {
 
             Spacer()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // Subtle glass sheen (view-level; window-level frosted glass crashes
+        // on macOS 26).
+        .background(
+            LinearGradient(
+                colors: [Color.white.opacity(0.05), Color.white.opacity(0)],
+                startPoint: .top, endPoint: .center)
+                .allowsHitTesting(false)
+        )
     }
 
     private func actionButton(title: String, symbol: String, shortcut: String,
@@ -70,10 +87,17 @@ struct WelcomeView: View {
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity)
             .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(primary ? Color.accentColor
                                   : Color(nsColor: .quaternarySystemFill))
             )
+            .overlay {
+                if !primary {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(cardBorder, lineWidth: 1)
+                }
+            }
+            .shadow(color: cardShadow, radius: 8, y: 3)
             .foregroundStyle(primary ? .white : .primary)
         }
         .buttonStyle(.plain)
@@ -99,9 +123,9 @@ struct WelcomeView: View {
                     }
                 }
             }
-
             Spacer()
         }
+        .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
@@ -140,6 +164,24 @@ struct WelcomeView: View {
             .shadow(color: cardShadow, radius: 12, y: 4)
         }
         .buttonStyle(.plain)
+    }
+
+    // MARK: Bottom bar (mirrors the document window's status bar)
+
+    private var statusBar: some View {
+        HStack {
+            Text("sMarkdown Editor 1.0.0")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button { showSettings = true } label: {
+                Image(systemName: "gearshape")
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
     }
 
     private func refreshRecents() {

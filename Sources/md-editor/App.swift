@@ -93,6 +93,7 @@ private extension AppDelegate {
                 styleMask: [.titled, .closable, .miniaturizable, .resizable],
                 backing: .buffered, defer: false)
             win.title = "sMarkdown Editor"
+            win.titleVisibility = .hidden  // the hero carries the brand
             win.isReleasedWhenClosed = false
             // Same titlebar treatment as the document windows: transparent and
             // full-size so the traffic lights sit on the window surface.
