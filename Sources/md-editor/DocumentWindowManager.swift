@@ -152,6 +152,14 @@ final class DocumentWindowController: NSObject, NSWindowDelegate {
     /// Unsaved-changes guard: Save / Don't Save / Cancel.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         guard model.isDirty else { return true }
+        // Text identical to what is on disk protects nothing: this only
+        // happens after saving an intermediate state and then reverting to
+        // the original, where closing would lose nothing either.
+        if let url = model.fileURL,
+           let onDisk = try? String(contentsOf: url, encoding: .utf8),
+           onDisk == model.text {
+            return true
+        }
         let alert = NSAlert()
         alert.messageText = "“\(model.displayName)” has unsaved changes."
         alert.informativeText = "Do you want to save before closing?"

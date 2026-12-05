@@ -1,25 +1,28 @@
 import SwiftUI
 
-/// The find/replace strip: a full-width liquid-glass band between the
-/// titlebar and the content. One compact row: query, case toggle,
-/// previous/next, match count, and — in replace mode — the replacement
-/// field with Replace / Replace All.
+/// The find/replace row: controls sit directly on the window chrome (like a
+/// toolbar row) and the query / replacement inputs use the same recessed
+/// field language as the welcome search — no full-width slab.
 struct FindBar: View {
     @ObservedObject var controller: FindController
     @FocusState private var searchFocused: Bool
 
     var body: some View {
-        // Full-bleed, square corners: the band fuses with the titlebar
-        // chrome above it instead of floating as an inset slab.
-        GlassBackdrop(cornerRadius: 0) {
-            HStack(spacing: 8) {
-            TextField("Find", text: $controller.query)
-                .textFieldStyle(.plain)
-                .font(.body)
-                .focused($searchFocused)
-                .frame(minWidth: 60, maxWidth: 150)
-                .onSubmit { controller.nextMatch() }
-                .onChange(of: controller.query) { _, _ in controller.recompute() }
+        HStack(spacing: 8) {
+            RecessedField {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    TextField("Find", text: $controller.query)
+                        .textFieldStyle(.plain)
+                        .font(.body)
+                        .focused($searchFocused)
+                        .frame(minWidth: 60, maxWidth: 150)
+                        .onSubmit { controller.nextMatch() }
+                        .onChange(of: controller.query) { _, _ in controller.recompute() }
+                }
+            }
 
             caseButton
 
@@ -44,10 +47,12 @@ struct FindBar: View {
             }
 
             if controller.isReplaceMode && controller.allowsReplace {
-                TextField("Replace", text: $controller.replacement)
-                    .textFieldStyle(.plain)
-                    .font(.body)
-                    .frame(minWidth: 60, maxWidth: 130)
+                RecessedField {
+                    TextField("Replace", text: $controller.replacement)
+                        .textFieldStyle(.plain)
+                        .font(.body)
+                        .frame(minWidth: 60, maxWidth: 130)
+                }
 
                 Button("Replace") { controller.replaceCurrent() }
                     .disabled(controller.matchCount == 0)
@@ -62,13 +67,11 @@ struct FindBar: View {
             }
             .help("Close (Esc)")
             .keyboardShortcut(.cancelAction)
-            }
-            .font(.caption)
-            .buttonStyle(.borderless)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(height: 40)
+        .font(.caption)
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 12)
+        .frame(height: 44)
         .onAppear { searchFocused = true }
     }
 

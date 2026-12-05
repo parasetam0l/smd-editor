@@ -150,23 +150,24 @@ final class FindController: ObservableObject {
 
     // MARK: Replace
 
+    /// Replace goes through `insertText` on a selected range: that is the
+    /// text view's own editing path, so the edit is undoable and the model
+    /// stays in sync via the delegate (raw textStorage edits were neither).
     func replaceCurrent() {
-        guard let tv = textView, matches.indices.contains(currentMatch - 1),
-              let storage = tv.textStorage else { return }
-        storage.replaceCharacters(in: matches[currentMatch - 1], with: replacement)
-        tv.didChangeText()
+        guard let tv = textView, matches.indices.contains(currentMatch - 1) else { return }
+        tv.setSelectedRange(matches[currentMatch - 1])
+        tv.insertText(replacement)
         recompute()
     }
 
     func replaceAll() {
         recompute()
-        guard let tv = textView, !matches.isEmpty,
-              let storage = tv.textStorage else { return }
+        guard let tv = textView, !matches.isEmpty else { return }
         // Reverse order so earlier ranges keep their coordinates.
         for range in matches.reversed() {
-            storage.replaceCharacters(in: range, with: replacement)
+            tv.setSelectedRange(range)
+            tv.insertText(replacement)
         }
-        tv.didChangeText()
         recompute()
     }
 }
