@@ -13,7 +13,19 @@ final class MarkdownDocument: ObservableObject {
     /// Per-window view mode: new documents always start in split, opened
     /// files inherit the last used mode.
     @Published var viewMode: ViewMode = .split
-    private var savedText: String
+    /// Published so saving (which only moves savedText) still fires
+    /// objectWillChange and the window can drop the dirty dot.
+    @Published private(set) var savedText: String
+    /// Encoding the file was read with. Save writes back with the same one
+    /// so a non-UTF-8 file round-trips instead of turning into replacement
+    /// characters.
+    private(set) var fileEncoding: String.Encoding = .utf8
+    /// The exact bytes this buffer last read from, or wrote to, its file.
+    /// Conflict detection compares these bytes rather than re-decoding the
+    /// file with our encoding: a file another editor rewrote in a different
+    /// encoding does not decode at all, and a decode failure must never read
+    /// as "nothing changed".
+    private var savedData: Data?
 
     init(text: String = "", fileURL: URL? = nil, viewMode: ViewMode = .split) {
         self.text = text
@@ -37,20 +49,67 @@ final class MarkdownDocument: ObservableObject {
 
     static func open(url: URL, viewMode: ViewMode = .split) throws -> MarkdownDocument {
         let data = try Data(contentsOf: url)
-        // Lenient decode: replacement characters instead of failing on odd bytes.
-        return MarkdownDocument(text: String(decoding: data, as: UTF8.self),
-                                fileURL: url, viewMode: viewMode)
+        let (decoded, encoding) = decode(data)
+        let document = MarkdownDocument(text: decoded, fileURL: url,
+                                        viewMode: viewMode)
+        document.fileEncoding = encoding
+        document.savedData = data
+        return document
+    }
+
+    /// UTF-8 first (strict: invalid bytes fail rather than becoming
+    /// replacement characters), then UTF-16 only where the bytes announce
+    /// themselves with a BOM, then a lossless Latin-1 round-trip so odd bytes
+    /// survive a later save unchanged.
+    ///
+    /// UTF-16 cannot be guessed: every even-length run of high bytes decodes
+    /// as it, so a short Latin-1 file was read as unrelated text and written
+    /// back as something else entirely.
+    private static func decode(_ data: Data) -> (String, String.Encoding) {
+        let prefix = data.prefix(2)
+        if prefix == Data([0xFE, 0xFF]),
+           let s = String(data: data, encoding: .utf16BigEndian) {
+            return (s, .utf16BigEndian)
+        }
+        if prefix == Data([0xFF, 0xFE]),
+           let s = String(data: data, encoding: .utf16LittleEndian) {
+            return (s, .utf16LittleEndian)
+        }
+        if let s = String(data: data, encoding: .utf8) { return (s, .utf8) }
+        if let s = String(data: data, encoding: .isoLatin1) { return (s, .isoLatin1) }
+        return (String(decoding: data, as: UTF8.self), .utf8)
+    }
+
+    /// True when the file on disk is not the bytes this buffer last read or
+    /// wrote: someone else edited it behind us, or it went missing or became
+    /// unreadable. Overwriting any of those destroys work, so the save path
+    /// asks first — and a file we cannot read counts as changed, never as
+    /// untouched.
+    func hasExternalChanges() -> Bool {
+        guard let fileURL else { return false }
+        guard let onDisk = try? Data(contentsOf: fileURL) else { return true }
+        guard let savedData else { return true }
+        return onDisk != savedData
     }
 
     func save() throws {
         guard let fileURL else { throw CocoaError(.fileWriteUnknown) }
-        try text.write(to: fileURL, atomically: true, encoding: .utf8)
+        try text.write(to: fileURL, atomically: true, encoding: fileEncoding)
         savedText = text
+        // Remember the bytes that landed rather than the ones meant for: an
+        // encoding may add or drop a BOM on the way out.
+        savedData = try? Data(contentsOf: fileURL)
     }
 
     func saveAs(_ url: URL) throws {
-        try text.write(to: url, atomically: true, encoding: .utf8)
+        // Learn the target's encoding so saving over it keeps that file's
+        // convention instead of forcing UTF-8 on it.
+        if let data = try? Data(contentsOf: url) {
+            fileEncoding = Self.decode(data).1
+        }
+        try text.write(to: url, atomically: true, encoding: fileEncoding)
         fileURL = url
         savedText = text
+        savedData = try? Data(contentsOf: url)
     }
 }

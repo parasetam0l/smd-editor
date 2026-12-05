@@ -25,8 +25,16 @@ final class DocumentWindowManager: NSObject, NSWindowDelegate {
         controllers.first { $0.window === NSApp.keyWindow }
     }
 
+    /// One window per file identity, symlinks and relative paths folded
+    /// together so the same file cannot be open twice.
+    static func identityKey(_ url: URL?) -> String? {
+        url?.resolvingSymlinksInPath().standardized.path
+    }
+
     func open(url: URL, origin: DocumentOrigin = .welcome) {
-        if let existing = controllers.first(where: { $0.model.fileURL == url }) {
+        if let existing = controllers.first(where: {
+            Self.identityKey($0.model.fileURL) == Self.identityKey(url)
+        }) {
             existing.window?.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
@@ -66,10 +74,19 @@ final class DocumentWindowManager: NSObject, NSWindowDelegate {
         controllers.append(controller)
         controller.window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        persistSession()
     }
 
     func remove(_ controller: DocumentWindowController) {
         controllers.removeAll { $0 === controller }
+        persistSession()
+    }
+
+    /// Remember which files are open so an interrupted session can reopen
+    /// them; untitled buffers have nothing on disk to restore.
+    private func persistSession() {
+        let paths = controllers.compactMap { $0.model.fileURL?.path }
+        UserDefaults.standard.set(paths, forKey: "sessionURLs")
     }
 }
 
@@ -112,10 +129,15 @@ final class DocumentWindowController: NSObject, NSWindowDelegate {
         }
         // Keep title, proxy icon and dirty dot in step with the model.
         cancellable = model.objectWillChange.sink { [weak win, weak model] in
-            guard let win, let model else { return }
-            win.isDocumentEdited = model.isDirty
-            win.title = model.displayName
-            win.representedURL = model.fileURL
+            // objectWillChange fires before the mutation lands, so read the
+            // dirty state on the next turn: sampling it here would compute
+            // against the pre-edit text and miss the first edit's dot.
+            DispatchQueue.main.async {
+                guard let win, let model else { return }
+                win.isDocumentEdited = model.isDirty
+                win.title = model.displayName
+                win.representedURL = model.fileURL
+            }
         }
         window = win
     }
@@ -132,6 +154,21 @@ final class DocumentWindowController: NSObject, NSWindowDelegate {
         panel.allowedContentTypes = MarkdownDocument.readableContentTypes
         panel.nameFieldStringValue = model.fileURL?.lastPathComponent ?? "Untitled.md"
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        // A second window on the same file would give that file two sources
+        // of truth; bring the open one forward instead.
+        if let other = DocumentWindowManager.shared.controllers.first(where: {
+            $0 !== self
+                && DocumentWindowManager.identityKey($0.model.fileURL)
+                    == DocumentWindowManager.identityKey(url)
+        }) {
+            let alert = NSAlert()
+            alert.messageText = "“\(url.lastPathComponent)” is already open."
+            alert.informativeText = "Each file gets one window, so the open one was brought forward instead."
+            alert.runModal()
+            other.window?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
         do {
             try model.saveAs(url)
             NSDocumentController.shared.noteNewRecentDocumentURL(url)
@@ -156,10 +193,17 @@ final class DocumentWindowController: NSObject, NSWindowDelegate {
         // happens after saving an intermediate state and then reverting to
         // the original, where closing would lose nothing either.
         if let url = model.fileURL,
-           let onDisk = try? String(contentsOf: url, encoding: .utf8),
+           let onDisk = try? String(contentsOf: url, encoding: model.fileEncoding),
            onDisk == model.text {
             return true
         }
+        return promptUnsaved()
+    }
+
+    /// The Save / Don't Save / Cancel prompt, shared by window close and by
+    /// app termination so ⌘Q can't bypass it. True when the buffer is safe
+    /// to abandon.
+    func promptUnsaved() -> Bool {
         let alert = NSAlert()
         alert.messageText = "“\(model.displayName)” has unsaved changes."
         alert.informativeText = "Do you want to save before closing?"
@@ -189,10 +233,34 @@ final class DocumentWindowController: NSObject, NSWindowDelegate {
                 NSDocumentController.shared.noteNewRecentDocumentURL(url)
                 return true
             }
+            if model.hasExternalChanges(), !promptExternalChange() {
+                return false
+            }
             try model.save()
             return true
         } catch {
             presentSaveError(error)
+            return false
+        }
+    }
+
+    /// The file changed on disk after it was opened: overwrite another
+    /// editor's work, move this buffer to a new file, or back off. True
+    /// only when a write may proceed.
+    private func promptExternalChange() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "“\(model.displayName)” changed on disk."
+        alert.informativeText = "Another editor saved over this file. Overwrite their changes, or save this buffer to a new file?"
+        alert.addButton(withTitle: "Save As…")
+        alert.addButton(withTitle: "Overwrite")
+        alert.addButton(withTitle: "Cancel")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            saveDocumentAs()
+            return !model.isDirty
+        case .alertSecondButtonReturn:
+            return true
+        default:
             return false
         }
     }
