@@ -1,11 +1,13 @@
 import AppKit
 import Foundation
 
-// Draws the "sMD" app icon at 1024x1024 and writes a PNG.
-// Usage: drawIcon <out.png>
+// Draws the sMD app icon at 1024x1024: the official Markdown mark
+// (rounded border + bold "M" + down arrow) over a blue squircle, with an
+// optional faint "S" watermark. Usage: drawIcon <out.png>
 
 let args = CommandLine.arguments
 let outPath = args.count > 1 ? args[1] : "icon.png"
+let watermark = ProcessInfo.processInfo.environment["SMD_WATERMARK"] != "0"
 let size = 1024
 let S = CGFloat(size)
 
@@ -20,45 +22,79 @@ NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)!
 
 let canvas = CGRect(x: 0, y: 0, width: S, height: S)
 let radius = S * 0.2237
-let squircle = NSBezierPath(roundedRect: canvas.insetBy(dx: 0, dy: 0), xRadius: radius, yRadius: radius)
-squircle.addClip()
+NSBezierPath(roundedRect: canvas, xRadius: radius, yRadius: radius).addClip()
 
-// Base: bright azure (top-left) to deep blue (bottom-right).
+// Base gradient + sheen + vignette + rim (same as the wordmark version).
 NSGradient(colors: [
     NSColor(srgbRed: 0.30, green: 0.56, blue: 1.00, alpha: 1),
     NSColor(srgbRed: 0.09, green: 0.29, blue: 0.86, alpha: 1),
 ])!.draw(in: canvas, angle: -55)
+NSGradient(colors: [NSColor(white: 1, alpha: 0), NSColor(white: 1, alpha: 0.16)])!
+    .draw(in: CGRect(x: 0, y: S * 0.52, width: S, height: S * 0.48), angle: 90)
+NSGradient(colors: [NSColor(white: 0, alpha: 0.16), NSColor(white: 0, alpha: 0)])!
+    .draw(in: CGRect(x: 0, y: 0, width: S, height: S * 0.34), angle: 90)
 
-// Soft top sheen, fading to 0 at the join (y = 0.52S) so there is no seam.
-NSGradient(colors: [
-    NSColor(white: 1, alpha: 0),
-    NSColor(white: 1, alpha: 0.16),
-])!.draw(in: CGRect(x: 0, y: S * 0.52, width: S, height: S * 0.48), angle: 90)
-
-// Gentle bottom vignette for depth.
-NSGradient(colors: [
-    NSColor(white: 0, alpha: 0.16),
-    NSColor(white: 0, alpha: 0),
-])!.draw(in: CGRect(x: 0, y: 0, width: S, height: S * 0.34), angle: 90)
-
-// Wordmark "sMD", auto-fit to ~60% of the canvas, centered.
-let target = S * 0.60
-func roundedFont(_ size: CGFloat, _ weight: NSFont.Weight) -> NSFont {
-    let base = NSFont.systemFont(ofSize: size, weight: weight).fontDescriptor
-    return NSFont(descriptor: base.withDesign(.rounded) ?? base, size: size)
-        ?? NSFont.systemFont(ofSize: size, weight: weight)
+func roundedFont(_ pt: CGFloat, _ weight: NSFont.Weight) -> NSFont {
+    let base = NSFont.systemFont(ofSize: pt, weight: weight).fontDescriptor
+    return NSFont(descriptor: base.withDesign(.rounded) ?? base, size: pt)
+        ?? NSFont.systemFont(ofSize: pt, weight: weight)
 }
-let probe = ("sMD" as NSString).size(withAttributes: [.font: roundedFont(100, .heavy)])
-let fontSize = 100 * target / probe.width
-let font = roundedFont(fontSize, .heavy)
 
-let text = "sMD" as NSString
-let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.white]
-let ts = text.size(withAttributes: attrs)
-text.draw(at: NSPoint(x: (S - ts.width) / 2, y: (S - ts.height) / 2), withAttributes: attrs)
+let white = NSColor.white
 
-// Subtle inner rim for a glass edge.
-NSColor.white.withAlphaComponent(0.10).setStroke()
+// Faint "S" watermark behind the mark.
+if watermark {
+    let sFont = roundedFont(S * 0.98, .light)
+    let sAttrs: [NSAttributedString.Key: Any] = [.font: sFont, .foregroundColor: white.withAlphaComponent(0.14)]
+    let sSize = ("S" as NSString).size(withAttributes: sAttrs)
+    ("S" as NSString).draw(
+        at: NSPoint(x: (S - sSize.width) / 2, y: (S - sSize.height) / 2),
+        withAttributes: sAttrs)
+}
+
+// The Markdown mark: rounded border + "M" + down arrow, centered.
+let border = CGRect(x: S * 0.16, y: S * 0.31, width: S * 0.68, height: S * 0.38)
+let stroke = S * 0.030
+white.setStroke()
+let borderPath = NSBezierPath(roundedRect: border.insetBy(dx: stroke / 2, dy: stroke / 2),
+                              xRadius: S * 0.055, yRadius: S * 0.055)
+borderPath.lineWidth = stroke
+borderPath.stroke()
+
+// Content inside the border: M then arrow, centered as a group.
+let mFont = roundedFont(S * 0.235, .heavy)
+let mAttrs: [NSAttributedString.Key: Any] = [.font: mFont, .foregroundColor: white]
+let mSize = ("M" as NSString).size(withAttributes: mAttrs)
+
+let arrowH = S * 0.20
+let arrowW = arrowH * 0.66
+let headH = arrowH * 0.52
+let stemW = arrowH * 0.24
+let gap = S * 0.045
+
+let groupW = mSize.width + gap + arrowW
+let startX = (S - groupW) / 2
+let midY = border.midY
+
+("M" as NSString).draw(
+    at: NSPoint(x: startX, y: midY - mSize.height / 2), withAttributes: mAttrs)
+
+white.setFill()
+let cx = startX + mSize.width + gap + arrowW / 2
+let top = midY + arrowH / 2
+let headTop = top - headH
+// stem
+NSBezierPath(rect: CGRect(x: cx - stemW / 2, y: headTop, width: stemW, height: top - headTop)).fill()
+// head
+let head = NSBezierPath()
+head.move(to: NSPoint(x: cx - arrowW / 2, y: headTop))
+head.line(to: NSPoint(x: cx + arrowW / 2, y: headTop))
+head.line(to: NSPoint(x: cx, y: top - arrowH))
+head.close()
+head.fill()
+
+// Subtle inner rim.
+white.withAlphaComponent(0.10).setStroke()
 let rim = NSBezierPath(roundedRect: canvas.insetBy(dx: S * 0.012, dy: S * 0.012), xRadius: radius, yRadius: radius)
 rim.lineWidth = S * 0.012
 rim.stroke()
