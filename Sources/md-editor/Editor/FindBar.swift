@@ -1,33 +1,33 @@
 import SwiftUI
 
-/// The find/replace widget: one recessed container holding the whole
-/// instrument — query field, case toggle, previous/next, count, and (in
-/// replace mode) the replacement field with its actions — with the close
-/// button adjacent at the trailing end instead of marooned at the window
-/// edge. Groups are separated by hairlines, the way a unified control
-/// reads on a toolbar.
+/// The find/replace row: the query input is a standalone recessed field —
+/// the same pill as the welcome search, input only — and the controls are
+/// separate buttons beside it (case toggle, previous/next, count, replace
+/// group, close), each with a proper washed button shape so they read as
+/// controls, not as glyphs trapped inside the text field.
 struct FindBar: View {
     @ObservedObject var controller: FindController
     @FocusState private var searchFocused: Bool
 
     var body: some View {
-        RecessedField(height: 32, horizontalPadding: 0) {
-            HStack(spacing: 0) {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    TextField("Find", text: $controller.query)
-                        .textFieldStyle(.plain)
-                        .font(.body)
-                        .focused($searchFocused)
-                        .frame(minWidth: 80, maxWidth: 180)
-                        .onSubmit { controller.nextMatch() }
-                        .onChange(of: controller.query) { _, _ in controller.recompute() }
+        HStack(spacing: 8) {
+            HStack(spacing: 8) {
+                RecessedField {
+                    HStack(spacing: 6) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        TextField("Find", text: $controller.query)
+                            .textFieldStyle(.plain)
+                            .font(.body)
+                            .focused($searchFocused)
+                            .frame(width: 160)
+                            .onSubmit { controller.nextMatch() }
+                            .onChange(of: controller.query) { _, _ in
+                                controller.recompute()
+                            }
+                    }
                 }
-                .padding(.leading, 10)
-
-                groupDivider
 
                 caseButton
 
@@ -40,20 +40,21 @@ struct FindBar: View {
                     controller.nextMatch()
                 }
 
-                Text(countLabel)
-                    .font(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .frame(minWidth: 40, alignment: .leading)
-                    .padding(.trailing, 6)
+                if !controller.query.isEmpty {
+                    Text(countLabel)
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(minWidth: 36, alignment: .leading)
+                }
 
                 if controller.isReplaceMode && controller.allowsReplace {
-                    groupDivider
-                    TextField("Replace", text: $controller.replacement)
-                        .textFieldStyle(.plain)
-                        .font(.body)
-                        .frame(width: 120)
-                        .padding(.leading, 8)
+                    RecessedField {
+                        TextField("Replace", text: $controller.replacement)
+                            .textFieldStyle(.plain)
+                            .font(.body)
+                            .frame(width: 120)
+                    }
                     textButton("Replace", disabled: controller.matchCount == 0) {
                         controller.replaceCurrent()
                     }
@@ -62,27 +63,19 @@ struct FindBar: View {
                     }
                 }
 
-                groupDivider
-
                 iconButton("xmark", "Close (Esc)", disabled: false) {
                     controller.hide()
                 }
                 .keyboardShortcut(.cancelAction)
             }
+            Spacer()
         }
         .frame(height: 44)
-        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
         .onAppear { searchFocused = true }
     }
 
     // MARK: Pieces
-
-    private var groupDivider: some View {
-        Divider()
-            .frame(height: 16)
-            .overlay(WelcomeTokens.hairline)
-    }
 
     private var caseButton: some View {
         Button(action: {
@@ -92,12 +85,10 @@ struct FindBar: View {
             Text("Aa")
                 .font(.caption.weight(.semibold))
                 .monospaced()
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
+                .frame(width: 26, height: 26)
                 .background(
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(controller.matchCase
-                              ? Color.accentColor.opacity(0.25) : .clear)
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(wash(active: controller.matchCase))
                 )
         }
         .buttonStyle(.borderless)
@@ -109,8 +100,11 @@ struct FindBar: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.caption)
-                .frame(width: 24, height: 24)
-                .contentShape(Rectangle())
+                .frame(width: 26, height: 26)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(wash(active: false))
+                )
         }
         .buttonStyle(.borderless)
         .foregroundStyle(disabled ? Color.secondary.opacity(0.5) : Color.primary)
@@ -122,9 +116,19 @@ struct FindBar: View {
                             action: @escaping () -> Void) -> some View {
         Button(title, action: action)
             .font(.caption)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(wash(active: false))
+            )
             .buttonStyle(.borderless)
             .disabled(disabled)
-            .padding(.horizontal, 6)
+    }
+
+    /// The app's soft wash for resting control surfaces; accent when on.
+    @MainActor private func wash(active: Bool) -> Color {
+        active ? Color.accentColor.opacity(0.25) : Color.primary.opacity(0.08)
     }
 
     private var countLabel: String {
