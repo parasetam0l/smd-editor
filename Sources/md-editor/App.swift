@@ -36,6 +36,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             AppDelegate.applySavedTheme()
             AppDelegate.markAllWindowsNonRestorable()
             buildMenuBar()
+            // Before the welcome gate: a restored session owns the launch.
+            restoreInterruptedSession()
             AppDelegate.maybeShowWelcome()
         }
         NotificationCenter.default.addObserver(
@@ -95,6 +97,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             try? await Task.sleep(nanoseconds: 800_000_000)
             AppDelegate.offerDefaultViewerIfNeeded()
         }
+    }
+
+    /// ⌘Q and the Quit menu item land here: every dirty document gets the
+    /// same Save / Don't Save / Cancel guard window close uses, so quitting
+    /// can no longer discard unsaved work.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        for controller in DocumentWindowManager.shared.controllers {
+            guard controller.model.isDirty else { continue }
+            if !controller.promptUnsaved() { return .terminateCancel }
+        }
+        return .terminateNow
+    }
+
+    /// Reopen the files that were open when a previous session ended
+    /// without a clean quit (crash, force-quit, logout).
+    private func restoreInterruptedSession() {
+        let clean = UserDefaults.standard.bool(forKey: "sessionCleanExit")
+        UserDefaults.standard.set(false, forKey: "sessionCleanExit")
+        guard !clean else { return }
+        for path in UserDefaults.standard.stringArray(forKey: "sessionURLs") ?? [] {
+            guard FileManager.default.fileExists(atPath: path) else { continue }
+            DocumentWindowManager.shared.open(url: URL(fileURLWithPath: path),
+                                              origin: .welcome)
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        UserDefaults.standard.set(true, forKey: "sessionCleanExit")
     }
 
     /// Finder double-click / "Open With" / default-viewer routing. These
