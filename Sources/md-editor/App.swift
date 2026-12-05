@@ -1,34 +1,42 @@
 import SwiftUI
 import AppKit
 
+/// A normal (non-document) app: the menu bar, windows and open-file events are
+/// ours, so nothing in a document system can spawn windows or open panels on
+/// us at launch. SwiftUI is used only for the content views, hosted in
+/// NSHostingView windows.
 @main
-struct MDEditorApp: App {
-    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-
-    var body: some Scene {
-        DocumentGroup(newDocument: MarkdownDocument()) { configuration in
-            DocumentView(document: configuration.$document, fileURL: configuration.fileURL)
-        }
-        .commands {
-            DocumentCommands()
-        }
+struct MDEditorApp {
+    @MainActor
+    static func main() {
+        // NSApplication.delegate is weak; keep the delegate alive ourselves.
+        retainedDelegate = AppDelegate()
+        let app = NSApplication.shared
+        app.delegate = retainedDelegate
+        app.run()
     }
 }
 
-/// Keeps window behavior predictable: every opened document gets its own
-/// window (never window tabs), and windows are not snapshotted for macOS
-/// state restoration, so relaunching never stacks a pile of old windows.
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+@MainActor private var retainedDelegate: AppDelegate?
+
+/// Owns app-level behavior: menu bar, open-file events, the welcome and
+/// settings windows, and the window-chrome bookkeeping the document windows
+/// inherit from.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
+                        NSMenuDelegate, NSMenuItemValidation {
+    /// The Open Recent submenu, rebuilt whenever it opens.
+    var recentMenu: NSMenu?
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
         MainActor.assumeIsolated {
             AppDelegate.shared = self
-            AppDelegate.launchTime = Date()
             AppDelegate.welcomeUserClosed = false
             // Open in the saved theme even before any document window exists.
             AppDelegate.applySavedTheme()
             AppDelegate.markAllWindowsNonRestorable()
-            AppDelegate.configureWindowChrome()
+            buildMenuBar()
+            AppDelegate.maybeShowWelcome()
         }
         NotificationCenter.default.addObserver(
             forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
@@ -42,23 +50,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     AppDelegate.suppressTitlebarBackdrop(key)
                     return
                 }
-                // The launch open panel must never be seen: the instant it
-                // takes key (before its appearance animation finishes) hide
-                // and cancel it. Scoped to the first seconds after launch so
-                // a deliberate panel opened later still works.
-                if AppDelegate.isPanelWindow(key),
-                   Date().timeIntervalSince(AppDelegate.launchTime) < 3 {
-                    key.orderOut(nil)
-                    AppDelegate.closeAutomaticOpenPanel()
-                    return
-                }
                 AppDelegate.markKeyWindowNonRestorable()
-                AppDelegate.configureWindowChrome()
                 // A document taking focus means a future last-window-close
-                // should be allowed to bring the welcome back; a stray launch
-                // panel must not re-arm it or steal the welcome's place.
-                // Settings taking focus must not dismiss the welcome behind
-                // it; only a document focus does.
+                // should be allowed to bring the welcome back; an open panel
+                // or the settings window must not re-arm it or dismiss the
+                // welcome behind them.
                 if !AppDelegate.isPanelWindow(key), key !== AppDelegate.settingsWindow {
                     AppDelegate.hideWelcome()
                     AppDelegate.welcomeUserClosed = false
@@ -71,7 +67,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             Task { @MainActor in
                 guard let w = NSApp.keyWindow,
                       w !== AppDelegate.welcomeWindow,
-                      w !== AppDelegate.settingsWindow else { return }
+                      w !== AppDelegate.settingsWindow,
+                      !AppDelegate.isPanelWindow(w) else { return }
                 AppDelegate.saveDocFrame(w.frame)
             }
         }
@@ -84,41 +81,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 AppDelegate.maybeShowWelcome()
             }
         }
-        // DocumentGroup also opens a blank "Untitled" window at launch; when a
-        // real document window is present, drop the stray empty one and any
-        // automatic open panel, then show the welcome screen if nothing else.
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 400_000_000)
-            AppDelegate.closeStrayUntitledWindowIfNeeded()
-            AppDelegate.closeAutomaticOpenPanel()
-            AppDelegate.applySavedTheme()
-            AppDelegate.maybeShowWelcome()
-            // The panel's app-side window attaches a beat after it spawns
-            // (the service is async), so sweep again as it settles and make
-            // sure nothing stacks on the welcome window.
-            for delay in [600_000_000, 1_400_000_000, 3_000_000_000] {
-                try? await Task.sleep(nanoseconds: UInt64(delay))
-                AppDelegate.closeAutomaticOpenPanel()
-            }
-        }
-        // Kill the launch open panel the instant it appears. Sweeps alone
-        // leave a visible flash (the panel may not take key focus, and can
-        // spawn between sweeps); a 10ms poll cancels it within one tick.
-        Task { @MainActor in
-            for _ in 0..<250 {
-                if let panel = NSApp.windows.first(where: { AppDelegate.isPanelWindow($0) }) {
-                    panel.orderOut(nil)
-                    AppDelegate.closeAutomaticOpenPanel()
-                    break
-                }
-                try? await Task.sleep(nanoseconds: 10_000_000)
-            }
-        }
         // Once, ask to become the default .md viewer (macOS requires the user
         // to confirm, so this offers guidance rather than forcing it).
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 800_000_000)
             AppDelegate.offerDefaultViewerIfNeeded()
+        }
+    }
+
+    /// Finder double-click / "Open With" / default-viewer routing.
+    func application(_ sender: NSApplication, open urls: [URL]) {
+        MainActor.assumeIsolated {
+            for url in urls {
+                DocumentWindowManager.shared.open(url: url)
+            }
         }
     }
 
@@ -156,16 +132,225 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         }
     }
+
+    // MARK: Menu bar
+
+    func buildMenuBar() {
+        let main = NSMenu()
+
+        // App menu
+        let appItem = main.addItem(withTitle: "sMarkdown Editor", action: nil, keyEquivalent: "")
+        let appMenu = NSMenu(title: "sMarkdown Editor")
+        appItem.submenu = appMenu
+        appMenu.addItem(withTitle: "About sMarkdown Editor",
+                        action: Selector(("orderFrontStandardAboutPanel:")), keyEquivalent: "")
+        appMenu.addItem(.separator())
+        let settings = appMenu.addItem(withTitle: "Settings…",
+                                       action: #selector(AppDelegate.settingsMenu(_:)),
+                                       keyEquivalent: ",")
+        settings.target = AppDelegate.shared
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Hide sMarkdown Editor",
+                        action: Selector(("hide:")), keyEquivalent: "h")
+        let hideOthers = appMenu.addItem(withTitle: "Hide Others",
+                                         action: Selector(("hideOtherApplications:")),
+                                         keyEquivalent: "h")
+        hideOthers.keyEquivalentModifierMask = [.command, .option]
+        appMenu.addItem(withTitle: "Show All",
+                        action: Selector(("unhideAllApplications:")), keyEquivalent: "")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Quit sMarkdown Editor",
+                        action: Selector(("terminate:")), keyEquivalent: "q")
+
+        // File menu
+        let fileItem = main.addItem(withTitle: "File", action: nil, keyEquivalent: "")
+        let file = NSMenu(title: "File")
+        fileItem.submenu = file
+        addItem(file, "New Markdown", #selector(AppDelegate.newDocumentMenu(_:)), "n")
+        addItem(file, "Open…", #selector(AppDelegate.openDocumentMenu(_:)), "o")
+        let recentItem = file.addItem(withTitle: "Open Recent", action: nil, keyEquivalent: "")
+        let recent = NSMenu(title: "Open Recent")
+        recentItem.submenu = recent
+        recentMenu = recent
+        recent.delegate = self
+        file.addItem(.separator())
+        addItem(file, "Close", #selector(AppDelegate.closeDocumentMenu(_:)), "w")
+        addItem(file, "Save", #selector(AppDelegate.saveDocumentMenu(_:)), "s")
+        let saveAs = file.addItem(withTitle: "Save As…",
+                                  action: #selector(AppDelegate.saveDocumentAsMenu(_:)),
+                                  keyEquivalent: "s")
+        saveAs.keyEquivalentModifierMask = [.command, .shift]
+        file.addItem(.separator())
+        let exportHTML = file.addItem(withTitle: "Export as HTML…",
+                                      action: #selector(AppDelegate.exportHTMLMenu(_:)),
+                                      keyEquivalent: "e")
+        exportHTML.keyEquivalentModifierMask = [.command, .shift]
+        let exportPDF = file.addItem(withTitle: "Export as PDF…",
+                                     action: #selector(AppDelegate.exportPDFMenu(_:)),
+                                     keyEquivalent: "p")
+        exportPDF.keyEquivalentModifierMask = [.command, .shift]
+        file.addItem(.separator())
+        addItem(file, "Print…", #selector(AppDelegate.printMenu(_:)), "p")
+
+        // View menu: the source/split/preview modes, shared across windows.
+        let viewItem = main.addItem(withTitle: "View", action: nil, keyEquivalent: "")
+        let view = NSMenu(title: "View")
+        viewItem.submenu = view
+        for (index, mode) in ViewMode.allCases.enumerated() {
+            let item = view.addItem(withTitle: mode.label,
+                                    action: #selector(AppDelegate.setViewModeMenu(_:)),
+                                    keyEquivalent: String(index + 1))
+            item.tag = index
+            item.target = AppDelegate.shared
+        }
+
+        // Edit menu: standard responder-chain actions for the text editor.
+        let editItem = main.addItem(withTitle: "Edit", action: nil, keyEquivalent: "")
+        let edit = NSMenu(title: "Edit")
+        editItem.submenu = edit
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "Cut", action: Selector(("cut:")), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: Selector(("copy:")), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: Selector(("paste:")), keyEquivalent: "v")
+        edit.addItem(withTitle: "Delete", action: Selector(("delete:")), keyEquivalent: "")
+        edit.addItem(withTitle: "Select All", action: Selector(("selectAll:")), keyEquivalent: "a")
+
+        // Window menu: the system appends the window list.
+        let windowItem = main.addItem(withTitle: "Window", action: nil, keyEquivalent: "")
+        let windowMenu = NSMenu(title: "Window")
+        windowItem.submenu = windowMenu
+        windowMenu.addItem(withTitle: "Minimize",
+                           action: Selector(("performMiniaturize:")), keyEquivalent: "m")
+        windowMenu.addItem(withTitle: "Zoom", action: Selector(("performZoom:")), keyEquivalent: "")
+        NSApp.windowsMenu = windowMenu
+
+        NSApp.mainMenu = main
+    }
+
+    private func addItem(_ menu: NSMenu, _ title: String,
+                         _ action: Selector, _ key: String) {
+        let item = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
+        item.keyEquivalentModifierMask = .command
+        item.target = AppDelegate.shared
+    }
+
+    // MARK: Menu actions
+
+    @objc func settingsMenu(_ sender: Any?) {
+        AppDelegate.showSettings()
+    }
+
+    @objc func newDocumentMenu(_ sender: Any?) {
+        DocumentWindowManager.shared.newUntitled()
+    }
+
+    @objc func openDocumentMenu(_ sender: Any?) {
+        DocumentWindowManager.shared.openDocumentPanel()
+    }
+
+    @objc func closeDocumentMenu(_ sender: Any?) {
+        NSApp.keyWindow?.performClose(nil)
+    }
+
+    @objc func saveDocumentMenu(_ sender: Any?) {
+        DocumentWindowManager.shared.focused?.saveDocument()
+    }
+
+    @objc func saveDocumentAsMenu(_ sender: Any?) {
+        DocumentWindowManager.shared.focused?.saveDocumentAs()
+    }
+
+    @objc func exportHTMLMenu(_ sender: Any?) {
+        withFocusedDocument { model, theme in
+            Exporter.exportHTML(markdown: model.text, theme: theme,
+                                suggestedName: baseName(model))
+        }
+    }
+
+    @objc func exportPDFMenu(_ sender: Any?) {
+        withFocusedDocument { model, theme in
+            Exporter.exportPDF(markdown: model.text, theme: theme,
+                               suggestedName: baseName(model))
+        }
+    }
+
+    @objc func printMenu(_ sender: Any?) {
+        withFocusedDocument { model, theme in
+            Exporter.print(markdown: model.text, theme: theme)
+        }
+    }
+
+    @objc func setViewModeMenu(_ sender: NSMenuItem) {
+        let modes = ViewMode.allCases
+        guard modes.indices.contains(sender.tag) else { return }
+        UserDefaults.standard.set(modes[sender.tag].rawValue, forKey: "viewMode")
+    }
+
+    @objc func openRecentMenu(_ sender: NSMenuItem) {
+        guard let url = sender.representedObject as? URL else { return }
+        DocumentWindowManager.shared.open(url: url)
+    }
+
+    @objc func clearRecentsMenu(_ sender: Any?) {
+        NSDocumentController.shared.clearRecentDocuments(sender)
+    }
+
+    private func withFocusedDocument(_ body: (MarkdownDocument, Theme) -> Void) {
+        guard let model = DocumentWindowManager.shared.focused?.model else { return }
+        let theme = Theme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "")
+            ?? .system
+        body(model, theme)
+    }
+
+    private func baseName(_ model: MarkdownDocument) -> String {
+        model.fileURL?.deletingPathExtension().lastPathComponent ?? "document"
+    }
+
+    /// Open Recent is rebuilt whenever the menu opens, so it always matches
+    /// the persisted recents list.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        guard menu === recentMenu else { return }
+        menu.removeAllItems()
+        let urls = Array(NSDocumentController.shared.recentDocumentURLs.prefix(10))
+        for url in urls {
+            let item = menu.addItem(withTitle: url.deletingPathExtension().lastPathComponent,
+                                    action: #selector(openRecentMenu(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = url
+        }
+        if !urls.isEmpty { menu.addItem(.separator()) }
+        let clear = menu.addItem(withTitle: "Clear Menu",
+                                 action: #selector(clearRecentsMenu(_:)), keyEquivalent: "")
+        clear.target = self
+    }
+
+    /// Enable document actions only when a document window is focused, and
+    /// check the active view mode.
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        switch menuItem.action {
+        case #selector(saveDocumentMenu(_:)), #selector(saveDocumentAsMenu(_:)),
+             #selector(closeDocumentMenu(_:)), #selector(exportHTMLMenu(_:)),
+             #selector(exportPDFMenu(_:)), #selector(printMenu(_:)):
+            return DocumentWindowManager.shared.focused != nil
+        case #selector(setViewModeMenu(_:)):
+            let current = UserDefaults.standard.string(forKey: "viewMode")
+                ?? ViewMode.split.rawValue
+            let index = ViewMode.allCases.firstIndex { $0.rawValue == current }
+            menuItem.state = (index == menuItem.tag) ? .on : .off
+            return true
+        default:
+            return true
+        }
+    }
 }
 
 @MainActor
 extension AppDelegate {
-    /// The live delegate instance. `NSApp.delegate` is a SwiftUI wrapper that
-    /// forwards lifecycle calls but cannot be cast back to this class, so we
-    /// keep our own reference for wiring window delegates.
+    /// The live delegate instance, kept for menu targets and window delegates.
     static weak var shared: AppDelegate?
-    /// Launch timestamp, used to scope the launch-panel suppression.
-    static var launchTime = Date()
 
     /// Apply the saved theme to the whole app. Re-asserted at a few points
     /// because SwiftUI's scene setup can otherwise reset the appearance.
@@ -238,28 +423,18 @@ extension AppDelegate {
         let hasDocumentWindow = NSApp.windows.contains { window in
             window !== welcomeWindow
                 && window.isVisible
-                && !(window is NSOpenPanel)
-                && !(window is NSSavePanel)
+                && !isPanelWindow(window)
         }
-        if hasDocumentWindow {
-            hideWelcome()
-        } else {
-            // A launch-time open panel (spawned late by the async save-panel
-            // service) must not stack on top of the welcome window.
-            closeAutomaticOpenPanel()
-            showWelcome()
-        }
+        if hasDocumentWindow { hideWelcome() } else { showWelcome() }
     }
 
     /// Open/save panel windows — in-process objects or their titled proxies.
-    /// They must never count as "other" windows, receive window chrome, or
-    /// reset the welcome-dismissed flag.
+    /// They must never count as "other" windows or dismiss the welcome.
     static func isPanelWindow(_ window: NSWindow) -> Bool {
         window is NSOpenPanel || window is NSSavePanel
             || window.title == "Open" || window.title == "Save"
     }
 
-    /// Dismiss an open/save panel that appeared without a user action.
     /// macOS 26 keeps an `NSTitlebarBackgroundView` / `_NSTitlebarDecorationView`
     /// over the top 32pt even with a transparent titlebar and no separator,
     /// tinting that band differently from the panes below it. Hide both so the
@@ -275,22 +450,6 @@ extension AppDelegate {
             for sub in v.subviews { walk(sub) }
         }
         walk(start)
-    }
-
-    static func closeAutomaticOpenPanel() {
-        for window in NSApp.windows {
-            guard window !== welcomeWindow, window !== settingsWindow else { continue }
-            guard isPanelWindow(window) else { continue }
-            // A live open panel ignores close(); cancel is its proper exit,
-            // with close/orderOut as fallbacks for stubborn proxies.
-            let cancel = Selector(("cancel:"))
-            if window.responds(to: cancel) {
-                _ = window.perform(cancel, with: nil)
-            } else {
-                window.close()
-                if window.isVisible { window.orderOut(nil) }
-            }
-        }
     }
 
     // MARK: Settings window
@@ -331,8 +490,6 @@ extension AppDelegate {
 
     // MARK: Document window size memory
 
-    static var didApplyDocFrame = false
-
     static func savedDocFrame() -> NSRect? {
         guard let a = UserDefaults.standard.array(forKey: "docWindowFrame") as? [Double],
               a.count == 4 else { return nil }
@@ -343,53 +500,6 @@ extension AppDelegate {
         UserDefaults.standard.set(
             [rect.origin.x, rect.origin.y, rect.size.width, rect.size.height],
             forKey: "docWindowFrame")
-    }
-
-
-
-    /// Opaque window with a transparent, full-size titlebar and a unified
-    /// toolbar; the solid theme background keeps the surface from showing
-    /// through.
-    ///
-    /// macOS 26 raises an EXC_BREAKPOINT trap when a window's style mask is
-    /// mutated re-entrantly during the launch/display cycle, so the work is
-    /// deferred to the next run-loop turn and already-set masks are skipped.
-    static func configureWindowChrome() {
-        Task { @MainActor in
-            for window in NSApp.windows {
-                guard window !== welcomeWindow, window !== settingsWindow,
-                      !isPanelWindow(window), window.contentView != nil else { continue }
-                // First document window this launch: restore the remembered
-                // size, or fall back to a comfortable default rectangle.
-                if !didApplyDocFrame {
-                    if let saved = savedDocFrame(), saved.width > 200 {
-                        window.setFrame(saved, display: true)
-                    } else {
-                        window.setContentSize(NSSize(width: 1000, height: 680))
-                    }
-                    didApplyDocFrame = true
-                }
-                if !window.styleMask.contains(.fullSizeContentView) {
-                    window.styleMask.insert(.fullSizeContentView)
-                }
-                window.titlebarAppearsTransparent = true
-                // Solid, theme-aware backdrop. An earlier frosted look cleared
-                // the window and wrapped it in a behindWindow NSVisualEffectView,
-                // but on macOS 26 reparenting the SwiftUI content into that view
-                // breaks a system remote view and traps (EXC_BREAKPOINT in
-                // ViewBridge); clearing it without the effect left the window
-                // fully transparent. A solid background is stable and opaque.
-                window.isOpaque = true
-                window.backgroundColor = .windowBackgroundColor
-            }
-        }
-    }
-
-    static func closeStrayUntitledWindowIfNeeded() {
-        guard NSApp.windows.contains(where: { $0.title != "Untitled" }) else { return }
-        for window in NSApp.windows where window.title == "Untitled" {
-            window.close()
-        }
     }
 
     /// One-time prompt offering to become the default .md viewer. macOS 12+
@@ -415,45 +525,6 @@ extension AppDelegate {
             Task { @MainActor in
                 await DefaultMarkdownApp.makeDefault()
             }
-        }
-    }
-}
-
-/// File-menu commands for the focused document, wired through `@FocusedValue`
-/// so they appear in the menu bar and pick up keyboard shortcuts.
-struct DocumentCommands: Commands {
-    @FocusedValue(\.documentActions) private var actions
-
-    private func setViewMode(_ mode: ViewMode) {
-        UserDefaults.standard.set(mode.rawValue, forKey: "viewMode")
-    }
-
-    var body: some Commands {
-        // Merge into the system's existing View menu instead of adding a second
-        // "View" menu of our own.
-        CommandGroup(after: .toolbar) {
-            Button("Source") { setViewMode(.source) }
-                .keyboardShortcut("1", modifiers: .command)
-            Button("Split") { setViewMode(.split) }
-                .keyboardShortcut("2", modifiers: .command)
-            Button("Preview") { setViewMode(.preview) }
-                .keyboardShortcut("3", modifiers: .command)
-        }
-        CommandGroup(after: .appSettings) {
-            Button("Settings…") { actions?.openSettings() }
-                .keyboardShortcut(",", modifiers: .command)
-        }
-        CommandGroup(after: .saveItem) {
-            Button("Export as HTML…") { actions?.exportHTML() }
-                .keyboardShortcut("e", modifiers: [.command, .shift])
-                .disabled(actions == nil)
-            Button("Export as PDF…") { actions?.exportPDF() }
-                .keyboardShortcut("p", modifiers: [.command, .shift])
-                .disabled(actions == nil)
-            Divider()
-            Button("Print…") { actions?.printDoc() }
-                .keyboardShortcut("p", modifiers: [.command])
-                .disabled(actions == nil)
         }
     }
 }

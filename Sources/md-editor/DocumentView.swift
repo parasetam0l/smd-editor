@@ -27,14 +27,12 @@ enum ViewMode: String, CaseIterable, Identifiable {
 }
 
 struct DocumentView: View {
-    @Binding var document: MarkdownDocument
-    /// The file's URL when saved, used to resolve relative images/links.
-    var fileURL: URL?
+    /// The buffer this window edits; owns its URL (nil until saved).
+    @ObservedObject var document: MarkdownDocument
 
     @AppStorage("viewMode") private var viewMode: ViewMode = .split
     @AppStorage("theme") private var theme: Theme = .system
     @StateObject private var syncController = ScrollSyncController()
-    @State private var showSettings = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -54,7 +52,6 @@ struct DocumentView: View {
         // appearance, not just the panes, so a forced light/dark theme is coherent.
         .onAppear { NSApp.appearance = theme.appearance }
         .onChange(of: theme) { _, newValue in NSApp.appearance = newValue.appearance }
-        .focusedValue(\.documentActions, documentActions)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 // On macOS 26 the system renders this as a native liquid-glass
@@ -68,9 +65,6 @@ struct DocumentView: View {
                 }
                 .pickerStyle(.segmented)
             }
-        }
-        .sheet(isPresented: $showSettings) {
-            SettingsView(theme: $theme, syncEnabled: syncEnabledBinding)
         }
     }
 
@@ -118,34 +112,8 @@ struct DocumentView: View {
     }
 
     private var preview: some View {
-        MarkdownPreview(markdown: document.text, baseURL: fileURL, theme: theme, syncController: syncController)
-    }
-
-    // MARK: - Actions
-
-    private var documentActions: DocumentActions {
-        DocumentActions(
-            exportHTML: exportHTML,
-            exportPDF: exportPDF,
-            printDoc: printDoc,
-            openSettings: { showSettings = true }
-        )
-    }
-
-    private func exportHTML() {
-        Exporter.exportHTML(markdown: document.text, theme: theme, suggestedName: baseName)
-    }
-
-    private func exportPDF() {
-        Exporter.exportPDF(markdown: document.text, theme: theme, suggestedName: baseName)
-    }
-
-    private func printDoc() {
-        Exporter.print(markdown: document.text, theme: theme)
-    }
-
-    private var baseName: String {
-        fileURL?.deletingPathExtension().lastPathComponent ?? "document"
+        MarkdownPreview(markdown: document.text, baseURL: document.fileURL,
+                        theme: theme, syncController: syncController)
     }
 
     // MARK: - Status bar
@@ -163,7 +131,7 @@ struct DocumentView: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
 
-            Button(action: { showSettings = true }) {
+            Button(action: { AppDelegate.showSettings() }) {
                 Image(systemName: "gearshape")
                     .font(.caption)
             }
@@ -178,7 +146,7 @@ struct DocumentView: View {
     }
 
     private var fileLabel: String {
-        fileURL?.lastPathComponent ?? "Untitled"
+        document.fileURL?.lastPathComponent ?? "Untitled"
     }
 
     private var countText: String {
@@ -204,9 +172,6 @@ struct DocumentView: View {
         theme.isDark ? .black.opacity(0.45) : .black.opacity(0.12)
     }
 
-    private var syncEnabledBinding: Binding<Bool> {
-        Binding(get: { syncController.isEnabled }, set: { syncController.isEnabled = $0 })
-    }
 }
 
 /// Settings pane: appearance and scroll sync, on a single leading guide.

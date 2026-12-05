@@ -113,11 +113,11 @@ struct WelcomeView: View {
             VStack(spacing: 8) {
                 actionButton(id: "new", title: "New Markdown", symbol: "doc.badge.plus",
                              shortcut: "⌘N", primary: true) {
-                    documents.newDocument(nil)
+                    DocumentWindowManager.shared.newUntitled()
                 }
                 actionButton(id: "open", title: "Open Markdown…", symbol: "folder",
                              shortcut: "⌘O", primary: false) {
-                    documents.openDocument(nil)
+                    DocumentWindowManager.shared.openDocumentPanel()
                 }
             }
             .padding(.top, 24)
@@ -337,7 +337,7 @@ struct WelcomeView: View {
     }
 
     private func open(_ url: URL) {
-        documents.openDocument(withContentsOf: url, display: true) { _, _, _ in }
+        DocumentWindowManager.shared.open(url: url)
     }
 
     private func move(_ delta: Int) {
