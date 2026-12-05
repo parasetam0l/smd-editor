@@ -1,21 +1,19 @@
 import SwiftUI
 
-/// The find/replace strip overlaid on the source editor pane. One compact
-/// row: query, case toggle, previous/next, match count, and — in replace
-/// mode — the replacement field with Replace / Replace All.
+/// The find/replace strip: a full-width liquid-glass band between the
+/// titlebar and the content. One compact row: query, case toggle,
+/// previous/next, match count, and — in replace mode — the replacement
+/// field with Replace / Replace All.
 struct FindBar: View {
     @ObservedObject var controller: FindController
-    var theme: Theme
     @FocusState private var searchFocused: Bool
 
-    private var palette: EditorPalette { EditorPalette.current(theme) }
-
     var body: some View {
-        HStack(spacing: 6) {
+        GlassBackdrop(cornerRadius: 10) {
+            HStack(spacing: 6) {
             TextField("Find", text: $controller.query)
                 .textFieldStyle(.plain)
                 .font(.body)
-                .foregroundStyle(Color(palette.text))
                 .focused($searchFocused)
                 .frame(minWidth: 60, maxWidth: 150)
                 .onSubmit { controller.nextMatch() }
@@ -47,7 +45,6 @@ struct FindBar: View {
                 TextField("Replace", text: $controller.replacement)
                     .textFieldStyle(.plain)
                     .font(.body)
-                    .foregroundStyle(Color(palette.text))
                     .frame(minWidth: 60, maxWidth: 130)
 
                 Button("Replace") { controller.replaceCurrent() }
@@ -63,12 +60,14 @@ struct FindBar: View {
             }
             .help("Close (Esc)")
             .keyboardShortcut(.cancelAction)
+            }
+            .font(.caption)
+            .buttonStyle(.borderless)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .font(.caption)
-        .buttonStyle(.borderless)
-        .frame(height: 36)
-        .padding(.horizontal, 10)
-        .background(Color(palette.background))
+        .frame(height: 44)
+        .padding(.horizontal, 8)
         .onAppear { searchFocused = true }
     }
 

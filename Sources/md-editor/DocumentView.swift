@@ -40,7 +40,7 @@ struct DocumentView: View {
             // Find/replace strip: full width between the titlebar and the
             // content card, the Mac convention for find bars.
             if find.isVisible {
-                FindBar(controller: find, theme: theme)
+                FindBar(controller: find)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
             content

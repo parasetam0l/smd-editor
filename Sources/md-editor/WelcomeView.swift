@@ -222,23 +222,21 @@ struct WelcomeView: View {
     }
 
     private var searchField: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            TextField("Search", text: $query)
-                .textFieldStyle(.plain)
-                .font(.callout)
-                .frame(width: 140)
+        // Liquid glass, same material as the find bar and the toolbar.
+        GlassBackdrop(cornerRadius: WelcomeTokens.Metric.radiusSmall) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField("Search", text: $query)
+                    .textFieldStyle(.plain)
+                    .font(.callout)
+                    .frame(width: 140)
+            }
+            .padding(.horizontal, 9)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 5)
-        .background(
-            RoundedRectangle(cornerRadius: WelcomeTokens.Metric.radiusSmall, style: .continuous)
-                .fill(WelcomeTokens.rowWash.opacity(0.6)))
-        .overlay(
-            RoundedRectangle(cornerRadius: WelcomeTokens.Metric.radiusSmall, style: .continuous)
-                .strokeBorder(WelcomeTokens.hairline, lineWidth: 1))
+        .frame(height: 28)
     }
 
     private func row(_ url: URL) -> some View {
