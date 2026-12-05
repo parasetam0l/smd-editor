@@ -4,7 +4,7 @@ app:
 	./Scripts/make-app.sh
 
 run: app
-	open "build/sMD Editor.app"
+	open "build/sMarkdown Editor.app"
 
 test:
 	swift test
