@@ -94,6 +94,10 @@ private extension AppDelegate {
                 backing: .buffered, defer: false)
             win.title = "sMarkdown Editor"
             win.isReleasedWhenClosed = false
+            // Same titlebar treatment as the document windows: transparent and
+            // full-size so the traffic lights sit on the window surface.
+            win.titlebarAppearsTransparent = true
+            win.styleMask.insert(.fullSizeContentView)
             win.backgroundColor = .windowBackgroundColor
             win.contentView = NSHostingView(rootView: WelcomeView())
             win.center()
