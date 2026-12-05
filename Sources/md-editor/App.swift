@@ -18,10 +18,11 @@ struct MDEditorApp: App {
 /// Keeps window behavior predictable: every opened document gets its own
 /// window (never window tabs), and windows are not snapshotted for macOS
 /// state restoration, so relaunching never stacks a pile of old windows.
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
         MainActor.assumeIsolated {
+            AppDelegate.welcomeUserClosed = false
             AppDelegate.markAllWindowsNonRestorable()
             AppDelegate.configureWindowChrome()
         }
@@ -34,6 +35,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 AppDelegate.markKeyWindowNonRestorable()
                 AppDelegate.configureWindowChrome()
                 AppDelegate.hideWelcome()
+                // A document is focused now, so a future last-window-close
+                // should be allowed to bring the welcome back.
+                AppDelegate.welcomeUserClosed = false
+            }
+        }
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.didResizeNotification, object: nil, queue: .main
+        ) { _ in
+            Task { @MainActor in
+                guard let w = NSApp.keyWindow,
+                      w !== AppDelegate.welcomeWindow,
+                      w !== AppDelegate.settingsWindow else { return }
+                AppDelegate.saveDocFrame(w.frame)
             }
         }
         NotificationCenter.default.addObserver(
@@ -65,14 +79,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// A Dock-click / reopen with no visible windows brings the welcome back.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag {
-            MainActor.assumeIsolated { AppDelegate.maybeShowWelcome() }
+            MainActor.assumeIsolated {
+                AppDelegate.welcomeUserClosed = false
+                AppDelegate.maybeShowWelcome()
+            }
         }
         return true
+    }
+
+    /// Closing the welcome with the red button dismisses it for good (until a
+    /// document takes focus or the app relaunches) instead of re-opening it.
+    func windowWillClose(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            guard (notification.object as? NSWindow) === AppDelegate.welcomeWindow else { return }
+            AppDelegate.welcomeUserClosed = true
+            AppDelegate.welcomeWindow = nil
+        }
     }
 }
 
 @MainActor
-private extension AppDelegate {
+extension AppDelegate {
     static func markAllWindowsNonRestorable() {
         for window in NSApp.windows { window.isRestorable = false }
     }
@@ -85,12 +112,17 @@ private extension AppDelegate {
 
     /// The single reusable welcome window (nil until first shown).
     static var welcomeWindow: NSWindow?
+    /// Set when the user dismisses the welcome with the close button, so it is
+    /// not immediately re-shown; cleared when a document takes focus or on
+    /// launch / Dock-reopen.
+    static var welcomeUserClosed = false
 
     static func showWelcome() {
         if welcomeWindow == nil {
+            let content = NSSize(width: 720, height: 460)
             let win = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 820, height: 520),
-                styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                contentRect: NSRect(origin: .zero, size: content),
+                styleMask: [.titled, .closable, .miniaturizable],  // fixed: not resizable
                 backing: .buffered, defer: false)
             win.title = "sMarkdown Editor"
             win.titleVisibility = .hidden  // the hero carries the brand
@@ -100,8 +132,11 @@ private extension AppDelegate {
             win.titlebarAppearsTransparent = true
             win.styleMask.insert(.fullSizeContentView)
             win.backgroundColor = .windowBackgroundColor
+            win.contentMinSize = content
+            win.contentMaxSize = content
             win.contentView = NSHostingView(rootView: WelcomeView())
             win.center()
+            win.delegate = NSApp.delegate as? AppDelegate
             welcomeWindow = win
         }
         welcomeWindow?.makeKeyAndOrderFront(nil)
@@ -112,8 +147,10 @@ private extension AppDelegate {
         welcomeWindow?.orderOut(nil)
     }
 
-    /// Show the welcome screen only when no document window is present.
+    /// Show the welcome screen only when no document window is present and the
+    /// user has not dismissed it.
     static func maybeShowWelcome() {
+        guard !welcomeUserClosed else { return }
         let hasDocumentWindow = NSApp.windows.contains { window in
             window !== welcomeWindow
                 && window.isVisible
@@ -130,6 +167,49 @@ private extension AppDelegate {
         }
     }
 
+    // MARK: Settings window
+
+    /// Settings lives in its own window; a SwiftUI sheet misbehaves when the
+    /// welcome window is an AppKit-hosted NSHostingView.
+    static var settingsWindow: NSWindow?
+
+    static func showSettings() {
+        if settingsWindow == nil {
+            let win = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 440, height: 380),
+                styleMask: [.titled, .closable],
+                backing: .buffered, defer: false)
+            win.title = "Settings"
+            win.isReleasedWhenClosed = false
+            win.contentView = NSHostingView(rootView: SettingsWindowView())
+            win.center()
+            settingsWindow = win
+        }
+        settingsWindow?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    static func closeSettings() {
+        settingsWindow?.close()
+        settingsWindow = nil
+    }
+
+    // MARK: Document window size memory
+
+    static var didApplyDocFrame = false
+
+    static func savedDocFrame() -> NSRect? {
+        guard let a = UserDefaults.standard.array(forKey: "docWindowFrame") as? [Double],
+              a.count == 4 else { return nil }
+        return NSRect(x: a[0], y: a[1], width: a[2], height: a[3])
+    }
+
+    static func saveDocFrame(_ rect: NSRect) {
+        UserDefaults.standard.set(
+            [rect.origin.x, rect.origin.y, rect.size.width, rect.size.height],
+            forKey: "docWindowFrame")
+    }
+
 
 
     /// Opaque window with a transparent, full-size titlebar and a unified
@@ -142,7 +222,18 @@ private extension AppDelegate {
     static func configureWindowChrome() {
         Task { @MainActor in
             for window in NSApp.windows {
-                guard window !== welcomeWindow, window.contentView != nil else { continue }
+                guard window !== welcomeWindow, window !== settingsWindow,
+                      window.contentView != nil else { continue }
+                // First document window this launch: restore the remembered
+                // size, or fall back to a comfortable default rectangle.
+                if !didApplyDocFrame {
+                    if let saved = savedDocFrame(), saved.width > 200 {
+                        window.setFrame(saved, display: true)
+                    } else {
+                        window.setContentSize(NSSize(width: 1000, height: 680))
+                    }
+                    didApplyDocFrame = true
+                }
                 if !window.styleMask.contains(.fullSizeContentView) {
                     window.styleMask.insert(.fullSizeContentView)
                 }

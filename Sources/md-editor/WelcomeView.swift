@@ -2,20 +2,15 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
-/// The launch / no-document welcome screen, redesigned to a native macOS
-/// language: a vibrant identity pane on the left, a quiet recent-documents
-/// canvas on the right, hairline dividers, and a slim utility footer.
+/// The launch / no-document welcome screen: a vibrant identity pane on the
+/// left, a quiet recent-documents canvas on the right, hairline dividers.
+/// The whole window is a silent drop target for .md files.
 struct WelcomeView: View {
     @State private var items: [URL] = []
     @State private var pinned: [URL] = []
-    @AppStorage("theme") private var theme: Theme = .system
-    @State private var syncEnabled = true
-    @State private var showSettings = false
-
     @State private var query = ""
     @State private var hovered: URL?
     @State private var selected: URL?
-    @State private var dragOver = false
     @State private var hoveredAction: String?
 
     private var documents: NSDocumentController { .shared }
@@ -36,21 +31,27 @@ struct WelcomeView: View {
                 Color(nsColor: .windowBackgroundColor)
                 backgroundGlow
 
-                VStack(spacing: 0) {
-                    HStack(spacing: 0) {
-                        sidebar
-                            .frame(width: max(300, geo.size.width * 0.39))
-                        hairline(.vertical)
-                        recents
-                    }
-                    hairline(.horizontal)
-                    footer
+                HStack(spacing: 0) {
+                    sidebar
+                        .frame(width: max(280, geo.size.width * 0.39))
+                    hairline(.vertical)
+                    recents
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: 800, minHeight: 520)
-        .sheet(isPresented: $showSettings) {
-            SettingsView(theme: $theme, syncEnabled: $syncEnabled)
+        // The entire window accepts .md drops, with no visible indicator.
+        .onDrop(of: [UTType.fileURL], isTargeted: nil) { providers in
+            for provider in providers {
+                _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                    guard let url else { return }
+                    DispatchQueue.main.async {
+                        documents.openDocument(withContentsOf: url, display: true) { _, _, _ in }
+                    }
+                }
+            }
+            return true
         }
         .onAppear(perform: reload)
     }
@@ -85,7 +86,7 @@ struct WelcomeView: View {
                 Image(nsImage: NSApp.applicationIconImage)
                     .resizable()
                     .frame(width: WelcomeTokens.Metric.icon, height: WelcomeTokens.Metric.icon)
-                    .overlay(  // subtle glass specular rim
+                    .overlay(
                         RoundedRectangle(cornerRadius: WelcomeTokens.Metric.radius, style: .continuous)
                             .strokeBorder(
                                 LinearGradient(colors: [.white.opacity(0.35), .white.opacity(0)],
@@ -101,8 +102,7 @@ struct WelcomeView: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
-                        .background(
-                            Capsule().strokeBorder(WelcomeTokens.hairline, lineWidth: 1))
+                        .background(Capsule().strokeBorder(WelcomeTokens.hairline, lineWidth: 1))
                 }
             }
 
@@ -120,7 +120,10 @@ struct WelcomeView: View {
 
             Spacer()
 
-            dropZone
+            actionButton(id: "settings", title: "Settings", symbol: "gearshape",
+                         shortcut: "⌘,", primary: false) {
+                AppDelegate.showSettings()
+            }
         }
         .padding(WelcomeTokens.Metric.panePadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -153,10 +156,6 @@ struct WelcomeView: View {
                                                 .white.opacity(0)],
                                        startPoint: .top, endPoint: .center),
                         lineWidth: 1))
-            .overlay(
-                // Focus ring that hugs the button's exact radius.
-                RoundedRectangle(cornerRadius: WelcomeTokens.Metric.radius + 2, style: .continuous)
-                    .strokeBorder(Color.accentColor.opacity(0.0), lineWidth: 2))
             .shadow(color: primary ? Color.accentColor.opacity(hot ? 0.35 : 0.22)
                                    : WelcomeTokens.elevation,
                     radius: 8, y: 3)
@@ -175,38 +174,6 @@ struct WelcomeView: View {
             .background(
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
                     .strokeBorder(WelcomeTokens.hairline, lineWidth: 1))
-    }
-
-    private var dropZone: some View {
-        VStack(spacing: 6) {
-            Image(systemName: "square.and.arrow.down")
-                .font(.system(size: 16))
-            Text("Drop .md files here")
-                .font(.caption)
-        }
-        .foregroundStyle(dragOver ? Color.accentColor : Color.secondary)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 18)
-        .background(
-            RoundedRectangle(cornerRadius: WelcomeTokens.Metric.radius, style: .continuous)
-                .fill(dragOver ? Color.accentColor.opacity(0.10) : Color.clear))
-        .overlay(
-            RoundedRectangle(cornerRadius: WelcomeTokens.Metric.radius, style: .continuous)
-                .strokeBorder(dragOver ? Color.accentColor.opacity(0.6)
-                                       : WelcomeTokens.hairline,
-                              style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-        .animation(WelcomeTokens.Motion.quick, value: dragOver)
-        .onDrop(of: [UTType.fileURL], isTargeted: $dragOver) { providers in
-            for provider in providers {
-                _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                    guard let url else { return }
-                    DispatchQueue.main.async {
-                        documents.openDocument(withContentsOf: url, display: true) { _, _, _ in }
-                    }
-                }
-            }
-            return true
-        }
     }
 
     // MARK: Right recents canvas
@@ -238,6 +205,7 @@ struct WelcomeView: View {
         .padding(WelcomeTokens.Metric.panePadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .focusable()
+        .focusEffectDisabled()  // keyboard nav without a visible focus ring
         .onKeyPress(.upArrow) { move(-1); return .handled }
         .onKeyPress(.downArrow) { move(1); return .handled }
         .onKeyPress(.return) {
@@ -346,29 +314,9 @@ struct WelcomeView: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
                 .frame(width: 24, height: 24)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(Color.clear))
         }
         .buttonStyle(.plain)
         .help(help)
-    }
-
-    // MARK: Footer
-
-    private var footer: some View {
-        HStack {
-            Spacer()
-            Button { showSettings = true } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.borderless)
-            .help("Settings ⌘,")
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
     }
 
     // MARK: Data / helpers
@@ -409,5 +357,18 @@ struct WelcomeView: View {
         if secs > -86400 { return "\((-secs) / 3600)h ago" }
         if Calendar.current.isDateInYesterday(date) { return "Yesterday" }
         return date.formatted(.dateTime.month(.abbreviated).day())
+    }
+}
+
+/// Hosts the Settings pane in its own window (a sheet misbehaves when the
+/// welcome window is an AppKit-hosted NSHostingView).
+struct SettingsWindowView: View {
+    @AppStorage("theme") private var theme: Theme = .system
+    @State private var syncEnabled = true
+
+    var body: some View {
+        SettingsView(theme: $theme, syncEnabled: $syncEnabled) {
+            AppDelegate.closeSettings()
+        }
     }
 }

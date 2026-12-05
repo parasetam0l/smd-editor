@@ -213,6 +213,8 @@ struct DocumentView: View {
 struct SettingsView: View {
     @Binding var theme: Theme
     @Binding var syncEnabled: Bool
+    /// Closes the host (sheet or window); falls back to the SwiftUI dismiss.
+    var onDismiss: (() -> Void)? = nil
     @State private var isMarkdownDefault = DefaultMarkdownApp.isDefault
     @Environment(\.dismiss) private var dismiss
 
@@ -277,8 +279,10 @@ struct SettingsView: View {
 
             HStack {
                 Spacer()
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.defaultAction)
+                Button("Done") {
+                    if let onDismiss { onDismiss() } else { dismiss() }
+                }
+                .keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)
