@@ -21,7 +21,6 @@ struct WelcomeView: View {
                 .padding(28)
         }
         .frame(minWidth: 760, minHeight: 480)
-        .background(Color(nsColor: .windowBackgroundColor))
         .onAppear(perform: refreshRecents)
     }
 
@@ -33,7 +32,7 @@ struct WelcomeView: View {
                 Image(nsImage: NSApp.applicationIconImage)
                     .resizable()
                     .frame(width: 40, height: 40)
-                Text("sMD")
+                Text("sMD Editor")
                     .font(.title2.weight(.semibold))
             }
 
@@ -111,20 +110,8 @@ struct WelcomeView: View {
             }
 
             Spacer()
-
-            HStack(spacing: 18) {
-                hint("⌘N", "New")
-                hint("⌘O", "Open")
-                Spacer()
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private func hint(_ key: String, _ label: String) -> some View {
-        Text("\(key)  \(label)")
     }
 
     private func recentCard(_ url: URL) -> some View {
@@ -152,19 +139,35 @@ struct WelcomeView: View {
             .padding(12)
             .frame(maxWidth: .infinity)
             .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(Color(nsColor: .quaternarySystemFill))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.accentColor.opacity(0.6), lineWidth: 1.5)
-                    .opacity(0.0)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(cardBorder, lineWidth: 1)
             )
+            .shadow(color: cardShadow, radius: 12, y: 4)
         }
         .buttonStyle(.plain)
     }
 
     private func refreshRecents() {
         recentURLs = Array(documents.recentDocumentURLs.prefix(8))
+    }
+
+    // MARK: - Chrome colors (match DocumentView)
+
+    @MainActor private var isDark: Bool {
+        NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+    }
+
+    @MainActor private var cardBorder: Color {
+        isDark
+            ? Color(.sRGB, red: 0.22, green: 0.22, blue: 0.27, opacity: 1)
+            : Color(.sRGB, red: 0.80, green: 0.80, blue: 0.84, opacity: 1)
+    }
+
+    @MainActor private var cardShadow: Color {
+        isDark ? .black.opacity(0.45) : .black.opacity(0.12)
     }
 }

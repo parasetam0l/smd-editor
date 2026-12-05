@@ -94,6 +94,7 @@ private extension AppDelegate {
                 backing: .buffered, defer: false)
             win.title = "sMD Editor"
             win.isReleasedWhenClosed = false
+            win.backgroundColor = .windowBackgroundColor
             win.contentView = NSHostingView(rootView: WelcomeView())
             win.center()
             welcomeWindow = win
