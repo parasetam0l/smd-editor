@@ -227,6 +227,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         edit.addItem(withTitle: "Paste", action: Selector(("paste:")), keyEquivalent: "v")
         edit.addItem(withTitle: "Delete", action: Selector(("delete:")), keyEquivalent: "")
         edit.addItem(withTitle: "Select All", action: Selector(("selectAll:")), keyEquivalent: "a")
+        edit.addItem(.separator())
+
+        // Find submenu: our own bar (the system NSTextFinder bar never
+        // appears inside the embedded editor); actions go to the focused
+        // window's FindController.
+        let findItem = edit.addItem(withTitle: "Find", action: nil, keyEquivalent: "")
+        let find = NSMenu(title: "Find")
+        findItem.submenu = find
+        addItem(find, "Find…", #selector(toggleFindMenu(_:)), "f")
+        let replaceItem = addItem(find, "Replace…", #selector(toggleReplaceMenu(_:)), "f")
+        replaceItem.keyEquivalentModifierMask = [.command, .option]
+        addItem(find, "Find Next", #selector(findNextMenu(_:)), "g")
+        let prevItem = addItem(find, "Find Previous", #selector(findPrevMenu(_:)), "g")
+        prevItem.keyEquivalentModifierMask = [.command, .shift]
 
         // Window menu: the system appends the window list.
         let windowItem = main.addItem(withTitle: "Window", action: nil, keyEquivalent: "")
@@ -240,11 +254,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         NSApp.mainMenu = main
     }
 
+    @discardableResult
     private func addItem(_ menu: NSMenu, _ title: String,
-                         _ action: Selector, _ key: String) {
+                         _ action: Selector, _ key: String) -> NSMenuItem {
         let item = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
         item.keyEquivalentModifierMask = .command
         item.target = AppDelegate.shared
+        return item
     }
 
     // MARK: Menu actions
@@ -306,6 +322,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         DocumentWindowManager.shared.open(url: url, origin: AppDelegate.defaultDocumentOrigin)
     }
 
+    // MARK: Find / replace
+
+    @objc func toggleFindMenu(_ sender: Any?) {
+        DocumentWindowManager.shared.focused?.find.show(replace: false)
+    }
+
+    @objc func toggleReplaceMenu(_ sender: Any?) {
+        DocumentWindowManager.shared.focused?.find.show(replace: true)
+    }
+
+    @objc func findNextMenu(_ sender: Any?) {
+        DocumentWindowManager.shared.focused?.find.nextMatch()
+    }
+
+    @objc func findPrevMenu(_ sender: Any?) {
+        DocumentWindowManager.shared.focused?.find.previousMatch()
+    }
+
     @objc func clearRecentsMenu(_ sender: Any?) {
         NSDocumentController.shared.clearRecentDocuments(sender)
     }
@@ -352,6 +386,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             let index = ViewMode.allCases.firstIndex { $0 == current }
             menuItem.state = (index == menuItem.tag) ? .on : .off
             return true
+        case #selector(toggleFindMenu(_:)), #selector(toggleReplaceMenu(_:)),
+             #selector(findNextMenu(_:)), #selector(findPrevMenu(_:)):
+            // The bar overlays the source pane; preview-only has no editor.
+            if let focused = DocumentWindowManager.shared.focused {
+                return focused.model.viewMode != .preview
+            }
+            return false
         default:
             return true
         }

@@ -79,6 +79,8 @@ final class DocumentWindowManager: NSObject, NSWindowDelegate {
 final class DocumentWindowController: NSObject, NSWindowDelegate {
     let model: MarkdownDocument
     let origin: DocumentOrigin
+    /// Find/replace state for this window; menu items reach it via `focused`.
+    let find = FindController()
     private var cancellable: AnyCancellable?
     private(set) var window: NSWindow?
 
@@ -102,7 +104,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate {
         win.isDocumentEdited = model.isDirty
         win.isRestorable = false
         win.delegate = self
-        win.contentView = NSHostingView(rootView: DocumentView(document: model))
+        win.contentView = NSHostingView(rootView: DocumentView(document: model, find: find))
         if let saved = AppDelegate.savedDocFrame(), saved.width > 200 {
             win.setFrame(saved, display: true)
         } else {

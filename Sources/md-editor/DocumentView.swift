@@ -29,6 +29,8 @@ enum ViewMode: String, CaseIterable, Identifiable {
 struct DocumentView: View {
     /// The buffer this window edits; owns its URL (nil until saved).
     @ObservedObject var document: MarkdownDocument
+    /// Find/replace state, shared with the menu actions.
+    @ObservedObject var find: FindController
 
     @AppStorage("theme") private var theme: Theme = .system
     @StateObject private var syncController = ScrollSyncController()
@@ -93,7 +95,14 @@ struct DocumentView: View {
     }
 
     private var sourceEditor: some View {
-        MarkdownSourceEditor(text: $document.text, theme: theme, syncController: syncController)
+        MarkdownSourceEditor(text: $document.text, theme: theme,
+                             syncController: syncController, findController: find)
+            .overlay(alignment: .top) {
+                if find.isVisible {
+                    FindBar(controller: find, theme: theme)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
             .overlay {
                 if document.text.isEmpty {
                     emptyEditorState
@@ -135,14 +144,6 @@ struct DocumentView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
-
-            Button(action: { AppDelegate.showSettings() }) {
-                Image(systemName: "gearshape")
-                    .font(.caption)
-            }
-            .buttonStyle(.borderless)
-            .help("Settings")
-            .foregroundStyle(.secondary)
         }
         // No opaque band: the frosted window shows through, separated by a
         // hairline, so the bar reads as part of the glass.

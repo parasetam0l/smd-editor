@@ -10,6 +10,7 @@ struct MarkdownSourceEditor: NSViewRepresentable {
     @Binding var text: String
     var theme: Theme
     var syncController: ScrollSyncController
+    var findController: FindController?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(text: $text, syncController: syncController)
@@ -66,6 +67,7 @@ struct MarkdownSourceEditor: NSViewRepresentable {
         context.coordinator.scheduleHighlight(immediate: true)
         syncController.registerEditor(textView)
         syncController.updateText(text)
+        findController?.textView = textView
 
         return scrollView
     }
@@ -74,6 +76,7 @@ struct MarkdownSourceEditor: NSViewRepresentable {
         context.coordinator.syncController = syncController
         if let textView = context.coordinator.textView {
             syncController.registerEditor(textView)
+            findController?.textView = textView
         }
 
         // Push text changes that came from outside the text view (undo via the
