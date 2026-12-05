@@ -30,7 +30,6 @@ struct DocumentView: View {
     /// The buffer this window edits; owns its URL (nil until saved).
     @ObservedObject var document: MarkdownDocument
 
-    @AppStorage("viewMode") private var viewMode: ViewMode = .split
     @AppStorage("theme") private var theme: Theme = .system
     @StateObject private var syncController = ScrollSyncController()
 
@@ -52,11 +51,16 @@ struct DocumentView: View {
         // appearance, not just the panes, so a forced light/dark theme is coherent.
         .onAppear { NSApp.appearance = theme.appearance }
         .onChange(of: theme) { _, newValue in NSApp.appearance = newValue.appearance }
+        // Remember the mode for documents opened later; new documents still
+        // start in split regardless.
+        .onChange(of: document.viewMode) { _, newValue in
+            UserDefaults.standard.set(newValue.rawValue, forKey: "viewMode")
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 // On macOS 26 the system renders this as a native liquid-glass
                 // segmented control with every segment visible.
-                Picker("View", selection: $viewMode) {
+                Picker("View", selection: $document.viewMode) {
                     ForEach(ViewMode.allCases) { mode in
                         Image(systemName: mode.systemImage)
                             .help(mode.label)
@@ -72,7 +76,7 @@ struct DocumentView: View {
 
     @ViewBuilder
     private var content: some View {
-        switch viewMode {
+        switch document.viewMode {
         case .source:
             sourceEditor
         case .preview:

@@ -32,7 +32,11 @@ final class DocumentWindowManager: NSObject, NSWindowDelegate {
             return
         }
         do {
-            let model = try MarkdownDocument.open(url: url)
+            // Opened files inherit the last used mode; new documents
+            // (newUntitled) always start in split.
+            let saved = UserDefaults.standard.string(forKey: "viewMode")
+            let mode = ViewMode(rawValue: saved ?? "") ?? .split
+            let model = try MarkdownDocument.open(url: url, viewMode: mode)
             makeController(model: model, origin: origin)
             NSDocumentController.shared.noteNewRecentDocumentURL(url)
         } catch {

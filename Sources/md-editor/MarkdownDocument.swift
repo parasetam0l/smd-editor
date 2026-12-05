@@ -10,12 +10,16 @@ import UniformTypeIdentifiers
 final class MarkdownDocument: ObservableObject {
     @Published var text: String
     @Published private(set) var fileURL: URL?
+    /// Per-window view mode: new documents always start in split, opened
+    /// files inherit the last used mode.
+    @Published var viewMode: ViewMode = .split
     private var savedText: String
 
-    init(text: String = "", fileURL: URL? = nil) {
+    init(text: String = "", fileURL: URL? = nil, viewMode: ViewMode = .split) {
         self.text = text
         self.fileURL = fileURL
         self.savedText = text
+        self.viewMode = viewMode
     }
 
     var isDirty: Bool { text != savedText }
@@ -31,10 +35,11 @@ final class MarkdownDocument: ObservableObject {
         return [markdown]
     }
 
-    static func open(url: URL) throws -> MarkdownDocument {
+    static func open(url: URL, viewMode: ViewMode = .split) throws -> MarkdownDocument {
         let data = try Data(contentsOf: url)
         // Lenient decode: replacement characters instead of failing on odd bytes.
-        return MarkdownDocument(text: String(decoding: data, as: UTF8.self), fileURL: url)
+        return MarkdownDocument(text: String(decoding: data, as: UTF8.self),
+                                fileURL: url, viewMode: viewMode)
     }
 
     func save() throws {

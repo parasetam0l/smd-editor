@@ -295,7 +295,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
     @objc func setViewModeMenu(_ sender: NSMenuItem) {
         let modes = ViewMode.allCases
-        guard modes.indices.contains(sender.tag) else { return }
+        guard modes.indices.contains(sender.tag),
+              let model = DocumentWindowManager.shared.focused?.model else { return }
+        model.viewMode = modes[sender.tag]
         UserDefaults.standard.set(modes[sender.tag].rawValue, forKey: "viewMode")
     }
 
@@ -346,9 +348,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
              #selector(exportPDFMenu(_:)), #selector(printMenu(_:)):
             return DocumentWindowManager.shared.focused != nil
         case #selector(setViewModeMenu(_:)):
-            let current = UserDefaults.standard.string(forKey: "viewMode")
-                ?? ViewMode.split.rawValue
-            let index = ViewMode.allCases.firstIndex { $0.rawValue == current }
+            let current = DocumentWindowManager.shared.focused?.model.viewMode ?? .split
+            let index = ViewMode.allCases.firstIndex { $0 == current }
             menuItem.state = (index == menuItem.tag) ? .on : .off
             return true
         default:
