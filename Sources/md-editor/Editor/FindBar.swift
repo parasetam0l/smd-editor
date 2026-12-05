@@ -8,6 +8,7 @@ import SwiftUI
 struct FindBar: View {
     @ObservedObject var controller: FindController
     @FocusState private var searchFocused: Bool
+    @Namespace private var glassNamespace
 
     var body: some View {
         // The container merges the nearby glass lenses the way the system
@@ -109,10 +110,14 @@ struct FindBar: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.caption)
-                .frame(width: 30, height: 30)
+                .frame(width: 24, height: 24)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.glass)
+        .controlSize(.small)
+        // Union the pair so the two lenses render as one merged capsule,
+        // like the titlebar's segmented control, while staying tappable.
+        .glassEffectUnion(id: "findnav", namespace: glassNamespace)
         .disabled(disabled)
         .help(help)
     }
@@ -128,7 +133,7 @@ struct FindBar: View {
                     Text("Aa")
                         .font(.caption.weight(.semibold))
                         .monospaced()
-                        .frame(width: 30, height: 30)
+                        .frame(width: 24, height: 24)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.glassProminent)
@@ -140,12 +145,13 @@ struct FindBar: View {
                     Text("Aa")
                         .font(.caption.weight(.semibold))
                         .monospaced()
-                        .frame(width: 30, height: 30)
+                        .frame(width: 24, height: 24)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.glass)
             }
         }
+        .controlSize(.small)
         .help("Match case")
     }
 
@@ -156,10 +162,11 @@ struct FindBar: View {
             Image(systemName: "xmark")
                 .font(.caption)
                 .foregroundStyle(Color(.systemRed))
-                .frame(width: 30, height: 30)
+                .frame(width: 24, height: 24)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.glass)
+        .controlSize(.small)
         .keyboardShortcut(.cancelAction)
         .help("Close (Esc)")
     }
