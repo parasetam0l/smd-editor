@@ -12,7 +12,9 @@ struct FindBar: View {
     var body: some View {
         HStack(spacing: 8) {
             HStack(spacing: 8) {
-                RecessedField {
+                // Liquid-glass input (system default shape, like the
+                // titlebar's tab controls) with the count riding inside.
+                GlassBackdrop {
                     HStack(spacing: 6) {
                         Image(systemName: "magnifyingglass")
                             .font(.caption)
@@ -26,7 +28,19 @@ struct FindBar: View {
                             .onChange(of: controller.query) { _, _ in
                                 controller.recompute()
                             }
+                        if !controller.query.isEmpty {
+                            Text(countLabel)
+                                .font(.caption)
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .padding(.trailing, 4)
+                        }
                     }
+                    .padding(.horizontal, 10)
+                    // Height belongs inside the glass so the lens shape is
+                    // exactly this tall; framing outside left the lens at
+                    // the content's natural height inside a stretched box.
+                    .frame(height: 30)
                 }
 
                 caseButton
@@ -40,20 +54,14 @@ struct FindBar: View {
                     controller.nextMatch()
                 }
 
-                if !controller.query.isEmpty {
-                    Text(countLabel)
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(minWidth: 36, alignment: .leading)
-                }
-
                 if controller.isReplaceMode && controller.allowsReplace {
-                    RecessedField {
+                    GlassBackdrop {
                         TextField("Replace", text: $controller.replacement)
                             .textFieldStyle(.plain)
                             .font(.body)
                             .frame(width: 120)
+                            .padding(.horizontal, 10)
+                            .frame(height: 30)
                     }
                     textButton("Replace", disabled: controller.matchCount == 0) {
                         controller.replaceCurrent()

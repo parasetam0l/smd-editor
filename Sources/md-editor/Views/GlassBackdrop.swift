@@ -8,11 +8,18 @@ import SwiftUI
 /// (chrome), never over scrolling content, and `cornerRadius: 0` fuses a
 /// band flush with the chrome above it instead of floating a slab.
 struct GlassBackdrop<Content: View>: View {
-    var cornerRadius: CGFloat = 10
+    /// Nil (the default) lets the system choose the glass shape, like the
+    /// titlebar's tab controls; a value overrides it with a rectangle.
+    var cornerRadius: CGFloat? = nil
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        content()
-            .glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
+        Group {
+            if let cornerRadius {
+                content().glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
+            } else {
+                content().glassEffect(.regular)
+            }
+        }
     }
 }
