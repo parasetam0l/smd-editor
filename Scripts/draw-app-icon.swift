@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-// Draws a modern "sMD↓" app icon at 1024x1024 and writes a PNG.
+// Draws the "sMD" app icon at 1024x1024 and writes a PNG.
 // Usage: drawIcon <out.png>
 
 let args = CommandLine.arguments
@@ -20,64 +20,48 @@ NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)!
 
 let canvas = CGRect(x: 0, y: 0, width: S, height: S)
 let radius = S * 0.2237
-let squircle = NSBezierPath(roundedRect: canvas, xRadius: radius, yRadius: radius)
+let squircle = NSBezierPath(roundedRect: canvas.insetBy(dx: 0, dy: 0), xRadius: radius, yRadius: radius)
 squircle.addClip()
 
-// Smooth diagonal gradient (blue -> deep blue).
+// Base: bright azure (top-left) to deep blue (bottom-right).
 NSGradient(colors: [
-    NSColor(srgbRed: 0.22, green: 0.48, blue: 0.98, alpha: 1),
-    NSColor(srgbRed: 0.08, green: 0.28, blue: 0.82, alpha: 1),
-])!.draw(in: canvas, angle: -50)
+    NSColor(srgbRed: 0.30, green: 0.56, blue: 1.00, alpha: 1),
+    NSColor(srgbRed: 0.09, green: 0.29, blue: 0.86, alpha: 1),
+])!.draw(in: canvas, angle: -55)
 
-// Soft top sheen over the TOP half only, fading to 0 exactly at the join
-// (y = 0.5S) so there is no hard seam. Bottom of rect = alpha 0, top = 0.10.
+// Soft top sheen, fading to 0 at the join (y = 0.52S) so there is no seam.
 NSGradient(colors: [
     NSColor(white: 1, alpha: 0),
-    NSColor(white: 1, alpha: 0.10),
-])!.draw(in: CGRect(x: 0, y: S * 0.5, width: S, height: S * 0.5), angle: 90)
+    NSColor(white: 1, alpha: 0.16),
+])!.draw(in: CGRect(x: 0, y: S * 0.52, width: S, height: S * 0.48), angle: 90)
 
-// Wordmark "sMD" + down arrow, centered as a group.
-let fontSize: CGFloat = 360
-let baseDesc = NSFont.systemFont(ofSize: fontSize, weight: .bold).fontDescriptor
-let font = NSFont(descriptor: baseDesc.withDesign(.rounded) ?? baseDesc, size: fontSize)
-    ?? NSFont.systemFont(ofSize: fontSize, weight: .bold)
+// Gentle bottom vignette for depth.
+NSGradient(colors: [
+    NSColor(white: 0, alpha: 0.16),
+    NSColor(white: 0, alpha: 0),
+])!.draw(in: CGRect(x: 0, y: 0, width: S, height: S * 0.34), angle: 90)
 
-let text = "sM" as NSString
-let textAttrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.white]
-let textSize = text.size(withAttributes: textAttrs)
+// Wordmark "sMD", auto-fit to ~60% of the canvas, centered.
+let target = S * 0.60
+func roundedFont(_ size: CGFloat, _ weight: NSFont.Weight) -> NSFont {
+    let base = NSFont.systemFont(ofSize: size, weight: weight).fontDescriptor
+    return NSFont(descriptor: base.withDesign(.rounded) ?? base, size: size)
+        ?? NSFont.systemFont(ofSize: size, weight: weight)
+}
+let probe = ("sMD" as NSString).size(withAttributes: [.font: roundedFont(100, .heavy)])
+let fontSize = 100 * target / probe.width
+let font = roundedFont(fontSize, .heavy)
 
-let arrowH = fontSize * 0.66
-let arrowW = arrowH * 0.72
-let gap = fontSize * 0.15
-let groupW = textSize.width + gap + arrowW
-let startX = (S - groupW) / 2
-let centerY = S / 2
+let text = "sMD" as NSString
+let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.white]
+let ts = text.size(withAttributes: attrs)
+text.draw(at: NSPoint(x: (S - ts.width) / 2, y: (S - ts.height) / 2), withAttributes: attrs)
 
-// Text vertically centered (AppKit is bottom-up).
-text.draw(at: NSPoint(x: startX, y: centerY - textSize.height / 2), withAttributes: textAttrs)
-
-// Down arrow to the right of the wordmark, optically centered on the text.
-NSColor.white.setFill()
-let arrowX = startX + textSize.width + gap
-let arrowTop = centerY + arrowH / 2
-let arrowBottom = centerY - arrowH / 2
-let headH = arrowH * 0.50
-let shaftW = arrowH * 0.34
-
-let head = NSBezierPath()
-head.move(to: NSPoint(x: arrowX, y: arrowBottom + headH))
-head.line(to: NSPoint(x: arrowX + arrowW, y: arrowBottom + headH))
-head.line(to: NSPoint(x: arrowX + arrowW / 2, y: arrowBottom))
-head.close()
-head.fill()
-
-let shaft = NSBezierPath(roundedRect: CGRect(
-    x: arrowX + (arrowW - shaftW) / 2,
-    y: arrowBottom + headH * 0.55,
-    width: shaftW,
-    height: arrowTop - (arrowBottom + headH * 0.55)
-), xRadius: shaftW / 2, yRadius: shaftW / 2)
-shaft.fill()
+// Subtle inner rim for a glass edge.
+NSColor.white.withAlphaComponent(0.10).setStroke()
+let rim = NSBezierPath(roundedRect: canvas.insetBy(dx: S * 0.012, dy: S * 0.012), xRadius: radius, yRadius: radius)
+rim.lineWidth = S * 0.012
+rim.stroke()
 
 NSGraphicsContext.restoreGraphicsState()
 
