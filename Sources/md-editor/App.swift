@@ -573,8 +573,6 @@ extension AppDelegate {
     /// welcome window is an AppKit-hosted NSHostingView.
     static var settingsWindow: NSWindow?
 
-    static var settingsInModal = false
-
     static func showSettings() {
         if settingsWindow == nil {
             let win = NSWindow(
@@ -585,22 +583,17 @@ extension AppDelegate {
             win.isReleasedWhenClosed = false
             win.contentView = NSHostingView(rootView: SettingsWindowView())
             win.center()
+            // Closing it — Done or the red button — has to clear the reference,
+            // or the next open would show a closed window.
+            win.delegate = AppDelegate.shared
             settingsWindow = win
         }
         settingsWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
-        // App-modal: block the content behind until Done or the close button,
-        // rather than leaving every other window clickable underneath.
-        guard !settingsInModal, let win = settingsWindow else { return }
-        settingsInModal = true
-        NSApp.runModal(for: win)
-        settingsInModal = false
     }
 
     static func closeSettings() {
-        NSApp.stopModal()
         settingsWindow?.close()
-        settingsWindow = nil
     }
 
     // MARK: Document window size memory
