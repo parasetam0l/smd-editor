@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
         MainActor.assumeIsolated {
+            AppDelegate.shared = self
             AppDelegate.welcomeUserClosed = false
             AppDelegate.markAllWindowsNonRestorable()
             AppDelegate.configureWindowChrome()
@@ -31,13 +32,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         ) { _ in
             Task { @MainActor in
                 // If the welcome window itself took focus, leave it alone.
-                if NSApp.keyWindow === AppDelegate.welcomeWindow { return }
+                guard let key = NSApp.keyWindow else { return }
+                if key === AppDelegate.welcomeWindow { return }
                 AppDelegate.markKeyWindowNonRestorable()
                 AppDelegate.configureWindowChrome()
-                AppDelegate.hideWelcome()
-                // A document is focused now, so a future last-window-close
-                // should be allowed to bring the welcome back.
-                AppDelegate.welcomeUserClosed = false
+                // A document taking focus means a future last-window-close
+                // should be allowed to bring the welcome back; a stray launch
+                // panel must not re-arm it or steal the welcome's place.
+                if !AppDelegate.isPanelWindow(key) {
+                    AppDelegate.hideWelcome()
+                    AppDelegate.welcomeUserClosed = false
+                }
             }
         }
         NotificationCenter.default.addObserver(
@@ -67,11 +72,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             AppDelegate.closeStrayUntitledWindowIfNeeded()
             AppDelegate.closeAutomaticOpenPanel()
             AppDelegate.maybeShowWelcome()
-            // The panel service can spawn a beat later than the first sweep;
-            // check once more after it settles so nothing stacks on the
-            // welcome window.
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
-            AppDelegate.closeAutomaticOpenPanel()
+            // The panel's app-side window attaches a beat after it spawns
+            // (the service is async), so sweep again as it settles and make
+            // sure nothing stacks on the welcome window.
+            for delay in [600_000_000, 1_400_000_000, 3_000_000_000] {
+                try? await Task.sleep(nanoseconds: UInt64(delay))
+                AppDelegate.closeAutomaticOpenPanel()
+            }
         }
         // Once, ask to become the default .md viewer (macOS requires the user
         // to confirm, so this offers guidance rather than forcing it).
@@ -102,8 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             AppDelegate.welcomeUserClosed = true
             AppDelegate.welcomeWindow = nil
             let otherWindow = NSApp.windows.contains { w in
-                w !== closing && w.isVisible
-                    && !(w is NSOpenPanel) && !(w is NSSavePanel)
+                w !== closing && w.isVisible && !AppDelegate.isPanelWindow(w)
             }
             if !otherWindow {
                 NSApp.terminate(nil)
@@ -114,6 +120,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
 @MainActor
 extension AppDelegate {
+    /// The live delegate instance. `NSApp.delegate` is a SwiftUI wrapper that
+    /// forwards lifecycle calls but cannot be cast back to this class, so we
+    /// keep our own reference for wiring window delegates.
+    static weak var shared: AppDelegate?
+
     static func markAllWindowsNonRestorable() {
         for window in NSApp.windows { window.isRestorable = false }
     }
@@ -150,7 +161,7 @@ extension AppDelegate {
             win.contentMaxSize = content
             win.contentView = NSHostingView(rootView: WelcomeView())
             win.center()
-            win.delegate = NSApp.delegate as? AppDelegate
+            win.delegate = AppDelegate.shared
             welcomeWindow = win
         }
         welcomeWindow?.makeKeyAndOrderFront(nil)
@@ -181,12 +192,27 @@ extension AppDelegate {
         }
     }
 
+    /// Open/save panel windows — in-process objects or their titled proxies.
+    /// They must never count as "other" windows, receive window chrome, or
+    /// reset the welcome-dismissed flag.
+    static func isPanelWindow(_ window: NSWindow) -> Bool {
+        window is NSOpenPanel || window is NSSavePanel
+            || window.title == "Open" || window.title == "Save"
+    }
+
     /// Dismiss an open/save panel that appeared without a user action.
     static func closeAutomaticOpenPanel() {
         for window in NSApp.windows {
             guard window !== welcomeWindow, window !== settingsWindow else { continue }
-            if window is NSOpenPanel || window is NSSavePanel {
+            guard isPanelWindow(window) else { continue }
+            // A live open panel ignores close(); cancel is its proper exit,
+            // with close/orderOut as fallbacks for stubborn proxies.
+            let cancel = Selector(("cancel:"))
+            if window.responds(to: cancel) {
+                _ = window.perform(cancel, with: nil)
+            } else {
                 window.close()
+                if window.isVisible { window.orderOut(nil) }
             }
         }
     }
@@ -247,7 +273,7 @@ extension AppDelegate {
         Task { @MainActor in
             for window in NSApp.windows {
                 guard window !== welcomeWindow, window !== settingsWindow,
-                      window.contentView != nil else { continue }
+                      !isPanelWindow(window), window.contentView != nil else { continue }
                 // First document window this launch: restore the remembered
                 // size, or fall back to a comfortable default rectangle.
                 if !didApplyDocFrame {
