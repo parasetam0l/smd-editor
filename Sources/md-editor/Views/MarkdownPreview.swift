@@ -114,7 +114,10 @@ struct MarkdownPreview: NSViewRepresentable {
                   let body = message.body as? [String: Any],
                   body["type"] as? String == "scroll",
                   let line = body["line"] as? Int else { return }
-            syncController?.previewScrolled(toLine: line)
+            let nextLine = (body["nextLine"] as? Int) ?? line
+            let frac = (body["frac"] as? NSNumber).map { CGFloat($0.doubleValue) } ?? 0
+            syncController?.previewScrolled(toLine: line, nextLine: nextLine,
+                                            frac: Double(frac))
         }
 
         // MARK: Link handling

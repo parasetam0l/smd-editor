@@ -56,6 +56,7 @@ struct DocumentView: View {
         .onChange(of: document.viewMode) { _, newValue in
             UserDefaults.standard.set(newValue.rawValue, forKey: "viewMode")
         }
+
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 // On macOS 26 the system renders this as a native liquid-glass

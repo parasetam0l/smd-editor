@@ -170,7 +170,8 @@ struct MarkdownSourceEditor: NSViewRepresentable {
 
         @objc func contentViewBoundsDidChange(_ notification: Notification) {
             let now = Date()
-            guard now.timeIntervalSince(lastScrollSync) > 0.08 else { return }
+            // Fast enough to glide, slow enough to skip redundant JS round trips.
+            guard now.timeIntervalSince(lastScrollSync) > 0.03 else { return }
             lastScrollSync = now
             syncController.editorScrolled()
         }

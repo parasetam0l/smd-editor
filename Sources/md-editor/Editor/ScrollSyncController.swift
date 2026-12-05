@@ -60,28 +60,74 @@ final class ScrollSyncController: ObservableObject {
     /// Called (throttled) when the user scrolls the editor.
     func editorScrolled() {
         guard isEnabled, Date() >= editorEchoUntil, let tv = editorTextView else { return }
-        let line = topVisibleLine(in: tv)
         previewEchoUntil = Date().addingTimeInterval(0.4)
-        let js = "window.smdScrollToLine && window.smdScrollToLine(\(line));"
+        let (line, frac) = topVisibleAnchor(in: tv)
+        let fracR = (frac * 1000).rounded() / 1000
+        let js = "window.smdScrollToLine && window.smdScrollToLine(\(line), \(fracR));"
         webView?.evaluateJavaScript(js, completionHandler: nil)
     }
 
-    private func topVisibleLine(in tv: NSTextView) -> Int {
-        guard let lm = tv.layoutManager, let tc = tv.textContainer else { return 1 }
+    /// The top visible line plus how far down that line the visible top sits
+    /// (0..1), so the preview glides within a block instead of snapping to
+    /// block tops.
+    private func topVisibleAnchor(in tv: NSTextView) -> (Int, Double) {
+        guard let lm = tv.layoutManager, let tc = tv.textContainer else { return (1, 0) }
         let visibleRect = tv.visibleRect
         let glyphRange = lm.glyphRange(forBoundingRect: visibleRect, in: tc)
         let charRange = lm.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
-        return lineIndex.lineNumber(forCharOffset: charRange.lowerBound)
+        let line = lineIndex.lineNumber(forCharOffset: charRange.lowerBound)
+        let lineTop = documentY(ofLine: line, in: tv)
+        let lineHeight = (tv.font
+            ?? NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)).boundingRectForFont.height
+        let frac = lineHeight > 0
+            ? min(1, max(0, Double((visibleRect.minY - lineTop) / lineHeight)))
+            : 0
+        return (line, frac)
+    }
+
+    /// Document-space Y of a line's first character, finite or zero.
+    private func documentY(ofLine line: Int, in tv: NSTextView) -> CGFloat {
+        let ns = tv.string as NSString
+        let offset = min(lineIndex.charOffset(forLine: line), ns.length)
+        guard offset < ns.length, let lm = tv.layoutManager else { return 0 }
+        lm.ensureLayout(forCharacterRange: NSRange(location: offset, length: 0))
+        let glyph = lm.glyphIndexForCharacter(at: offset)
+        var lineRange = NSRange()
+        let frag = lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: &lineRange)
+        // Fragments are container-relative; the container sits at the inset.
+        let y = frag.minY + tv.textContainerInset.height
+        return y.isFinite ? y : 0
     }
 
     // MARK: - Preview side
 
     /// Called from the WKWebView script message handler when the user scrolls
-    /// the preview.
-    func previewScrolled(toLine line: Int) {
-        guard isEnabled, Date() >= previewEchoUntil else { return }
+    /// the preview: `line`/`nextLine` bound the top visible block, `frac` is
+    /// how far through it the reader is.
+    func previewScrolled(toLine line: Int, nextLine: Int, frac: Double) {
+        guard isEnabled, Date() >= previewEchoUntil, let tv = editorTextView,
+              let scrollView = tv.enclosingScrollView else { return }
         editorEchoUntil = Date().addingTimeInterval(0.4)
-        scrollToLineInEditor(line)
+
+        // Glide within the block: interpolate between the editor's Y of the
+        // block's first line and the next block's first line.
+        let y1 = documentY(ofLine: line, in: tv)
+        let visibleHeight = scrollView.contentView.bounds.height
+        let maxY = max(0, tv.bounds.height - visibleHeight)
+        let y2: CGFloat
+        if nextLine > lineIndex.lineCount {
+            y2 = max(y1, maxY) // last block: run to the end of the document
+        } else {
+            y2 = documentY(ofLine: nextLine, in: tv)
+        }
+        let targetY = max(0, y1 + CGFloat(frac) * (y2 - y1) - 4)
+        let clampedY = min(targetY, maxY)
+        let currentY = scrollView.contentView.bounds.origin.y
+        // Deadband: sub-pixel nudges only cause redundant redraws.
+        guard abs(clampedY - currentY) >= 1.5 else { return }
+        scrollView.contentView.setBoundsOrigin(
+            NSPoint(x: scrollView.contentView.bounds.origin.x, y: clampedY)
+        )
     }
 
     /// Temporarily ignore sync in both directions — used while restoring scroll
@@ -93,25 +139,5 @@ final class ScrollSyncController: ObservableObject {
         previewEchoUntil = max(previewEchoUntil, until)
     }
 
-    private func scrollToLineInEditor(_ line: Int) {
-        guard let tv = editorTextView,
-              let scrollView = tv.enclosingScrollView else { return }
 
-        let textLength = (tv.string as NSString).length
-        let offset = min(lineIndex.charOffset(forLine: line), textLength)
-        var actualRange = NSRange(location: 0, length: 0)
-        let rect = tv.firstRect(forCharacterRange: NSRange(location: offset, length: 0), actualRange: &actualRange)
-        guard rect.minY.isFinite else { return }
-
-        // Align the line near the top of the visible area, clamped to the
-        // document so we never scroll into the void.
-        let targetY = max(0, rect.minY - 4)
-        let docHeight = tv.bounds.height
-        let visibleHeight = scrollView.contentView.bounds.height
-        let maxY = max(0, docHeight - visibleHeight)
-        let clampedY = min(targetY, maxY)
-        scrollView.contentView.setBoundsOrigin(
-            NSPoint(x: scrollView.contentView.bounds.origin.x, y: clampedY)
-        )
-    }
 }

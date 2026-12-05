@@ -223,14 +223,25 @@ tbody tr:nth-child(2n) { background-color: var(--surface); }
 
   function lineOf(el) { return parseInt(el.getAttribute('data-line'), 10); }
 
-  function nearestLine(scrollY) {
-    if (!blocks.length) return 1;
-    var line = lineOf(blocks[0]);
+  function blockTop(i) { return blocks[i].getBoundingClientRect().top + window.scrollY; }
+
+  // The anchor at scrollY: the top visible block, the next block's source
+  // line, and how far through the block we are (0..1). Both sync directions
+  // carry the fraction so the panes glide together instead of snapping
+  // block-to-block, which read as flicker on the code side.
+  function anchorAt(scrollY) {
+    if (!blocks.length) return { line: 1, nextLine: 2, frac: 0 };
+    var cur = 0;
     for (var i = 0; i < blocks.length; i++) {
-      var top = blocks[i].getBoundingClientRect().top + window.scrollY;
-      if (top <= scrollY + 8) { line = lineOf(blocks[i]); } else { break; }
+      if (blockTop(i) <= scrollY + 8) { cur = i; } else { break; }
     }
-    return line;
+    var top = blockTop(cur);
+    var nextTop = cur + 1 < blocks.length ? blockTop(cur + 1) : top + blocks[cur].offsetHeight;
+    var span = Math.max(1, nextTop - top);
+    var frac = Math.min(1, Math.max(0, (scrollY - top) / span));
+    var nextLine = cur + 1 < blocks.length
+      ? lineOf(blocks[cur + 1]) : lineOf(blocks[cur]) + 1;
+    return { line: lineOf(blocks[cur]), nextLine: nextLine, frac: frac };
   }
 
   var ticking = false;
@@ -240,24 +251,34 @@ tbody tr:nth-child(2n) { background-color: var(--surface); }
     requestAnimationFrame(function () {
       ticking = false;
       if (Date.now() < suppressUntil) return;
-      var msg = { type: 'scroll', line: nearestLine(window.scrollY) };
+      var a = anchorAt(window.scrollY);
       if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.smd) {
-        window.webkit.messageHandlers.smd.postMessage(msg);
+        window.webkit.messageHandlers.smd.postMessage({
+          type: 'scroll', line: a.line, nextLine: a.nextLine,
+          frac: Math.round(a.frac * 1000) / 1000
+        });
       }
     });
   }, { passive: true });
 
-  window.smdScrollToLine = function (line) {
+  window.smdScrollToLine = function (line, frac) {
     suppressUntil = Date.now() + 350;
-    var target = null;
+    if (!blocks.length) { window.scrollTo(0, 0); return; }
+    var cur = 0;
     for (var i = 0; i < blocks.length; i++) {
-      if (lineOf(blocks[i]) <= line) { target = blocks[i]; } else { break; }
+      if (lineOf(blocks[i]) <= line) { cur = i; } else { break; }
     }
-    if (target) {
-      target.scrollIntoView({ block: 'start', behavior: 'auto' });
-    } else {
-      window.scrollTo(0, 0);
-    }
+    var top = blockTop(cur);
+    var nextTop = cur + 1 < blocks.length ? blockTop(cur + 1) : top + blocks[cur].offsetHeight;
+    // The editor's top is `frac` down its top line; that line sits
+    // (line - blockLine + frac) lines into a (nextLine - blockLine)-line
+    // block. Map that fraction onto the block's rendered height.
+    var bl = lineOf(blocks[cur]);
+    var nl = cur + 1 < blocks.length ? lineOf(blocks[cur + 1]) : bl + 1;
+    var within = Math.min(1, Math.max(0, (line - bl + (frac || 0)) / Math.max(1, nl - bl)));
+    var target = top + within * (nextTop - top);
+    if (Math.abs(target - window.scrollY) < 2) return;
+    window.scrollTo(0, target);
   };
 })();
 """#
