@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSWindow.allowsAutomaticWindowTabbing = false
         MainActor.assumeIsolated {
             AppDelegate.shared = self
+            AppDelegate.launchTime = Date()
             AppDelegate.welcomeUserClosed = false
             AppDelegate.markAllWindowsNonRestorable()
             AppDelegate.configureWindowChrome()
@@ -37,6 +38,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     // Re-assert in case the system re-created the titlebar
                     // backdrop views while the welcome was in the background.
                     AppDelegate.suppressTitlebarBackdrop(key)
+                    return
+                }
+                // The launch open panel must never be seen: the instant it
+                // takes key (before its appearance animation finishes) hide
+                // and cancel it. Scoped to the first seconds after launch so
+                // a deliberate panel opened later still works.
+                if AppDelegate.isPanelWindow(key),
+                   Date().timeIntervalSince(AppDelegate.launchTime) < 3 {
+                    key.orderOut(nil)
+                    AppDelegate.closeAutomaticOpenPanel()
                     return
                 }
                 AppDelegate.markKeyWindowNonRestorable()
@@ -85,6 +96,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 AppDelegate.closeAutomaticOpenPanel()
             }
         }
+        // Kill the launch open panel the instant it appears. Sweeps alone
+        // leave a visible flash (the panel may not take key focus, and can
+        // spawn between sweeps); a 30ms poll cancels it within one tick.
+        Task { @MainActor in
+            for _ in 0..<84 {
+                if let panel = NSApp.windows.first(where: { AppDelegate.isPanelWindow($0) }) {
+                    panel.orderOut(nil)
+                    AppDelegate.closeAutomaticOpenPanel()
+                    break
+                }
+                try? await Task.sleep(nanoseconds: 30_000_000)
+            }
+        }
         // Once, ask to become the default .md viewer (macOS requires the user
         // to confirm, so this offers guidance rather than forcing it).
         Task { @MainActor in
@@ -129,6 +153,8 @@ extension AppDelegate {
     /// forwards lifecycle calls but cannot be cast back to this class, so we
     /// keep our own reference for wiring window delegates.
     static weak var shared: AppDelegate?
+    /// Launch timestamp, used to scope the launch-panel suppression.
+    static var launchTime = Date()
 
     static func markAllWindowsNonRestorable() {
         for window in NSApp.windows { window.isRestorable = false }
