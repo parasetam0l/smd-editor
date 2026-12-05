@@ -231,10 +231,9 @@ struct WelcomeView: View {
                 TextField("Search", text: $query)
                     .textFieldStyle(.plain)
                     .font(.callout)
-                    .frame(width: 140)
+                    .frame(width: 120)
             }
             .padding(.horizontal, 9)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(height: 28)
     }

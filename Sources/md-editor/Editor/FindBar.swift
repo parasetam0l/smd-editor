@@ -9,8 +9,10 @@ struct FindBar: View {
     @FocusState private var searchFocused: Bool
 
     var body: some View {
-        GlassBackdrop(cornerRadius: 10) {
-            HStack(spacing: 6) {
+        // Full-bleed, square corners: the band fuses with the titlebar
+        // chrome above it instead of floating as an inset slab.
+        GlassBackdrop(cornerRadius: 0) {
+            HStack(spacing: 8) {
             TextField("Find", text: $controller.query)
                 .textFieldStyle(.plain)
                 .font(.body)
@@ -63,11 +65,10 @@ struct FindBar: View {
             }
             .font(.caption)
             .buttonStyle(.borderless)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 12)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(height: 44)
-        .padding(.horizontal, 8)
+        .frame(height: 40)
         .onAppear { searchFocused = true }
     }
 

@@ -55,6 +55,8 @@ struct DocumentView: View {
             statusBar
         }
         .frame(minWidth: 480, minHeight: 320)
+        // The find band slides in and the document gives way smoothly.
+        .animation(.smooth(duration: 0.25), value: find.isVisible)
         // Force the whole window (titlebar, toolbar, status bar) to the chosen
         // appearance, not just the panes, so a forced light/dark theme is coherent.
         .onAppear {
