@@ -21,8 +21,6 @@ struct WelcomeView: View {
                 .padding(28)
         }
         .frame(minWidth: 760, minHeight: 480)
-        // Keep content clear of the transparent full-size titlebar.
-        .padding(.top, 36)
         .onAppear(perform: refreshRecents)
     }
 
