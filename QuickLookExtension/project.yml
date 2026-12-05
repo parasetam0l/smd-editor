@@ -34,3 +34,6 @@ targets:
             QLSupportedContentTypes:
               - net.daringfireball.markdown
             QLSupportsSearchableItems: false
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: MDQuickLook.entitlements

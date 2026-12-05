@@ -6,6 +6,7 @@ cd "$(dirname "$0")/.."
 
 APP="build/sMD Editor.app"
 APPEX_SRC="QuickLookExtension/build/dd/Build/Products/Release/MDQuickLook.appex"
+ENTITLEMENTS="QuickLookExtension/MDQuickLook.entitlements"
 
 [ -d "$APP" ] || { echo "app not built: run make app" >&2; exit 1; }
 [ -d "$APPEX_SRC" ] || { echo "extension not built: see QuickLookExtension" >&2; exit 1; }
@@ -14,6 +15,11 @@ mkdir -p "$APP/Contents/PlugIns"
 rm -rf "$APP/Contents/PlugIns/MDQuickLook.appex"
 cp -R "$APPEX_SRC" "$APP/Contents/PlugIns/"
 
-codesign --force --sign - "$APP/Contents/PlugIns/MDQuickLook.appex"
-codesign --force --sign - "$APP"
-echo "Embedded MDQuickLook.appex into $APP"
+if [ -z "${SIGN_IDENTITY:-}" ]; then
+  SIGN_IDENTITY=$(security find-identity -v -p codesigning \
+    | grep -m1 "Developer ID Application" | awk '{print $2}')
+fi
+[ -n "$SIGN_IDENTITY" ] || SIGN_IDENTITY="-"
+codesign --force --timestamp --entitlements "$ENTITLEMENTS" --sign "$SIGN_IDENTITY" "$APP/Contents/PlugIns/MDQuickLook.appex"
+codesign --force --timestamp --sign "$SIGN_IDENTITY" "$APP"
+echo "Embedded + signed MDQuickLook.appex into $APP ($SIGN_IDENTITY)"

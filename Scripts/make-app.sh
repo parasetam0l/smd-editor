@@ -18,7 +18,13 @@ cp Resources/AppIcon.icns "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 # Bundled sample so the default-viewer prompt can point at a real .md file.
 cp sample.md "$APP_BUNDLE/Contents/Resources/sample.md"
 
-# Ad-hoc sign so macOS treats it as a stable, document-capable app.
-codesign --force --sign - "$APP_BUNDLE"
+# Sign with Developer ID when available (needed for Quick Look extensions,
+# Gatekeeper, and notarization); fall back to ad-hoc for local dev.
+if [ -z "${SIGN_IDENTITY:-}" ]; then
+  SIGN_IDENTITY=$(security find-identity -v -p codesigning \
+    | grep -m1 "Developer ID Application" | awk '{print $2}')
+fi
+[ -n "$SIGN_IDENTITY" ] || SIGN_IDENTITY="-"
+codesign --force --timestamp --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
 
-echo "Built $APP_BUNDLE"
+echo "Built $APP_BUNDLE (signed: $SIGN_IDENTITY)"
