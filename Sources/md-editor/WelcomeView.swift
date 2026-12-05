@@ -28,7 +28,11 @@ struct WelcomeView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
+                // The base plane must reach y=0: where it stops, the window's
+                // full-size NSVisualEffectView shows through and tints the
+                // titlebar band differently from the panes below.
                 Color(nsColor: .windowBackgroundColor)
+                    .ignoresSafeArea()
                 backgroundGlow
 
                 HStack(spacing: 0) {

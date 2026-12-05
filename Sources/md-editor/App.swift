@@ -33,7 +33,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             Task { @MainActor in
                 // If the welcome window itself took focus, leave it alone.
                 guard let key = NSApp.keyWindow else { return }
-                if key === AppDelegate.welcomeWindow { return }
+                if key === AppDelegate.welcomeWindow {
+                    // Re-assert in case the system re-created the titlebar
+                    // backdrop views while the welcome was in the background.
+                    AppDelegate.suppressTitlebarBackdrop(key)
+                    return
+                }
                 AppDelegate.markKeyWindowNonRestorable()
                 AppDelegate.configureWindowChrome()
                 // A document taking focus means a future last-window-close
@@ -163,6 +168,13 @@ extension AppDelegate {
             win.contentView = NSHostingView(rootView: WelcomeView())
             win.center()
             win.delegate = AppDelegate.shared
+            win.isMovableByWindowBackground = true
+            suppressTitlebarBackdrop(win)
+            // The titlebar views exist from window init, but re-assert once the
+            // first display pass has run in case the system re-creates them.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                suppressTitlebarBackdrop(win)
+            }
             welcomeWindow = win
         }
         welcomeWindow?.makeKeyAndOrderFront(nil)
@@ -202,6 +214,23 @@ extension AppDelegate {
     }
 
     /// Dismiss an open/save panel that appeared without a user action.
+    /// macOS 26 keeps an `NSTitlebarBackgroundView` / `_NSTitlebarDecorationView`
+    /// over the top 32pt even with a transparent titlebar and no separator,
+    /// tinting that band differently from the panes below it. Hide both so the
+    /// pane backgrounds read as one continuous surface behind the traffic
+    /// lights. The traffic lights live in `NSTitlebarView` and are untouched.
+    static func suppressTitlebarBackdrop(_ win: NSWindow) {
+        guard let start = win.contentView?.superview else { return }
+        func walk(_ v: NSView) {
+            let cls = NSStringFromClass(type(of: v))
+            if cls.contains("TitlebarBackground") || cls.contains("TitlebarDecoration") {
+                v.isHidden = true
+            }
+            for sub in v.subviews { walk(sub) }
+        }
+        walk(start)
+    }
+
     static func closeAutomaticOpenPanel() {
         for window in NSApp.windows {
             guard window !== welcomeWindow, window !== settingsWindow else { continue }
