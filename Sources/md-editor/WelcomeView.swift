@@ -13,19 +13,29 @@ struct WelcomeView: View {
     private var documents: NSDocumentController { .shared }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                heroPane
-                    .frame(width: 320)
+        ZStack {
+            // One continuous full-window glass sheen (behind everything, incl.
+            // under the titlebar) so there is no tonal seam at the titlebar.
+            LinearGradient(
+                colors: [Color.white.opacity(0.05), Color.white.opacity(0)],
+                startPoint: .top, endPoint: .center)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    heroPane
+                        .frame(width: 320)
+
+                    Divider()
+
+                    recentPane
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
 
                 Divider()
-
-                recentPane
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                statusBar
             }
-
-            Divider()
-            statusBar
         }
         .frame(minWidth: 760, minHeight: 480)
         .sheet(isPresented: $showSettings) {
@@ -62,14 +72,6 @@ struct WelcomeView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        // Subtle glass sheen (view-level; window-level frosted glass crashes
-        // on macOS 26).
-        .background(
-            LinearGradient(
-                colors: [Color.white.opacity(0.05), Color.white.opacity(0)],
-                startPoint: .top, endPoint: .center)
-                .allowsHitTesting(false)
-        )
     }
 
     private func actionButton(title: String, symbol: String, shortcut: String,
