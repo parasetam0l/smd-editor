@@ -69,11 +69,6 @@ struct FindBar: View {
         .frame(height: 36)
         .padding(.horizontal, 10)
         .background(Color(palette.background))
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Color.primary.opacity(0.08))
-                .frame(height: 1)
-        }
         .onAppear { searchFocused = true }
     }
 

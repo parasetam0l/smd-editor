@@ -37,6 +37,12 @@ struct DocumentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // Find/replace strip: full width between the titlebar and the
+            // content card, the Mac convention for find bars.
+            if find.isVisible {
+                FindBar(controller: find, theme: theme)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
             content
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay {
@@ -97,12 +103,6 @@ struct DocumentView: View {
     private var sourceEditor: some View {
         MarkdownSourceEditor(text: $document.text, theme: theme,
                              syncController: syncController, findController: find)
-            .overlay(alignment: .top) {
-                if find.isVisible {
-                    FindBar(controller: find, theme: theme)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                }
-            }
             .overlay {
                 if document.text.isEmpty {
                     emptyEditorState
