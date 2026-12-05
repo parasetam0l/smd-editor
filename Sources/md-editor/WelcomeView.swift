@@ -62,16 +62,13 @@ struct WelcomeView: View {
     // MARK: Background (restrained glow + sheen, one continuous plane)
 
     private var backgroundGlow: some View {
-        ZStack {
-            RadialGradient(
-                colors: [Color.accentColor.opacity(0.07), Color.clear],
-                center: .topLeading, startRadius: 0, endRadius: 480)
-            LinearGradient(
-                colors: [Color.white.opacity(0.03), Color.white.opacity(0)],
-                startPoint: .top, endPoint: .center)
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
+        // Only a localized radial glow: a top-to-center sheen ramp read as a
+        // separate "titlebar band" against the content on real displays.
+        RadialGradient(
+            colors: [Color.accentColor.opacity(0.07), Color.clear],
+            center: .topLeading, startRadius: 0, endRadius: 480)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
     }
 
     private func hairline(_ axis: Axis) -> some View {

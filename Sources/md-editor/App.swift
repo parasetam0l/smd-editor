@@ -155,6 +155,7 @@ extension AppDelegate {
             // Same titlebar treatment as the document windows: transparent and
             // full-size so the traffic lights sit on the window surface.
             win.titlebarAppearsTransparent = true
+            win.titlebarSeparatorStyle = .none  // no system band under the lights
             win.styleMask.insert(.fullSizeContentView)
             win.backgroundColor = .windowBackgroundColor
             win.contentMinSize = content
