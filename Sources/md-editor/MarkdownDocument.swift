@@ -11,10 +11,10 @@ struct MarkdownDocument: FileDocument {
     }
 
     static var readableContentTypes: [UTType] {
-        // UTType.markdown's availability annotation is unreliable across SDKs;
-        // build it from the registered identifier instead.
-        let markdown = UTType("net.daringfireball.markdown") ?? .plainText
-        return [markdown, .plainText]
+        // Markdown only. UTType.markdown's availability annotation is
+        // unreliable across SDKs, so build it from the registered identifier.
+        guard let markdown = UTType("net.daringfireball.markdown") else { return [] }
+        return [markdown]
     }
 
     init(configuration: ReadConfiguration) throws {
