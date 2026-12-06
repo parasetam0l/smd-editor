@@ -51,7 +51,10 @@ enum PreviewPage {
 
     static func html(markdown: String, theme: Theme = .system,
                      allowsRemoteImages: Bool = false) -> String {
-        let document = Document(parsing: markdown)
+        // Smart punctuation is off: it rewrites straight quotes to curly ones
+        // and -- to dashes, so the preview would show text the file does not
+        // contain. GitHub does not do it either.
+        let document = Document(parsing: markdown, options: [.disableSmartOpts])
         var fragment = MarkdownHTMLRenderer.renderFragment(of: document)
         if fragment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             fragment = #"<div class="empty-state"><strong>Nothing to preview yet</strong><p>Start typing in the editor, or open a Markdown file.</p></div>"#

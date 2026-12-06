@@ -176,3 +176,62 @@ private func render(_ markdown: String) -> String {
     #expect(page.contains(PreviewPage.contentSecurityPolicy(allowsRemoteImages: false)))
     #expect(!page.contains(#"img-src https:"#))
 }
+
+// MARK: - Structures that must not gain a paragraph wrapper
+
+@Test func tightItemsWithNestedListsStayInline() {
+    let html = render("- two\n  - nested")
+    #expect(html.contains("<li>two<ul>"))
+    #expect(!html.contains("<p>"))
+}
+
+@Test func looseListsWrapEveryItemInAParagraph() {
+    let html = render("- first\n\n  second\n\n- other")
+    #expect(html.contains("<li><p>other</p>"))
+}
+
+@Test func tasksInsideBlockquotesKeepTheirCheckbox() {
+    let html = render("> - [x] inner")
+    #expect(html.contains("task-list-item"))
+    #expect(html.contains(#"checked="""#))
+    #expect(!html.contains("[x]"))
+}
+
+@Test func looseTaskItemsKeepTheCheckboxInsideTheirParagraph() {
+    let html = render("- [x] one\n\n- [x] two")
+    #expect(html.contains(#"<p><input type="checkbox" disabled="" checked="" /> one</p>"#))
+}
+
+@Test func orderedListsKeepTheirStartNumber() {
+    let html = render("5. five\n6. six")
+    #expect(html.contains(#"<ol start="5""#))
+}
+
+// MARK: - Text fidelity
+
+@Test func straightQuotesAndDashesSurvive() {
+    let page = PreviewPage.html(markdown: "He said \"hello\" and 1--2")
+    #expect(page.contains("\"hello\""))
+    #expect(!page.contains("\u{201C}"))
+    #expect(!page.contains("\u{2013}"))
+}
+
+@Test func emptyImageAltIsStillWritten() {
+    let html = render("![](empty.png)")
+    #expect(html.contains(#"alt="""#))
+}
+
+@Test func emptyLinkDestinationKeepsAnHref() {
+    let html = render("[text]()")
+    #expect(html.contains(#"<a href="">text</a>"#))
+}
+
+@Test func unicodeHeadingsKeepTheirLettersInTheAnchor() {
+    let html = render("# Şablon başlık")
+    #expect(html.contains(#"id="şablon-başlık""#))
+}
+
+@Test func escapedPipesStayInsideTableCellCode() {
+    let html = render("| a |\n|---|\n| `x\\|y` |")
+    #expect(html.contains("<code>x|y</code>"))
+}

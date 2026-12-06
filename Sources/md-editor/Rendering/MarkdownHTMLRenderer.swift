@@ -20,10 +20,20 @@ struct MarkdownHTMLRenderer {
     private var tableColumnIndex = 0
     private var inTableHead = false
 
+    /// Set while rendering a list that has no blank lines between its blocks.
+    private var inTightList = false
+
     /// Set while rendering the single paragraph of a tight list item. GitHub
     /// drops that paragraph's wrapper, so the text stays on the item's own
     /// line — which is what keeps a task item's checkbox beside its label.
     private var inTightItem = false
+
+    /// A task item's checkbox, held until the paragraph that will contain it
+    /// is opened: tight items put it inline, loose ones put it inside `<p>`.
+    private var pendingTaskCheckbox: Bool?
+    /// Set when a `[x]` marker reached us as literal text and has to be
+    /// trimmed from the item's first run of text.
+    private var pendingMarkerTrim = false
 
     static func renderFragment(of document: Document) -> String {
         var renderer = MarkdownHTMLRenderer()
@@ -62,36 +72,37 @@ struct MarkdownHTMLRenderer {
 
         case is UnorderedList:
             output += "<ul\(dataLine(markup, topLevel))>\n"
-            renderChildren(markup)
+            renderListChildren(markup)
             output += "</ul>\n"
 
         case let orderedList as OrderedList:
             let start = orderedList.startIndex == 1 ? "" : " start=\"\(orderedList.startIndex)\""
             output += "<ol\(start)\(dataLine(orderedList, topLevel))>\n"
-            renderChildren(orderedList)
+            renderListChildren(orderedList)
             output += "</ol>\n"
 
         case let listItem as ListItem:
+            let task = taskState(of: listItem)
             output += "<li"
-            if listItem.checkbox != nil {
+            if task != nil {
                 output += " class=\"task-list-item\""
             }
             output += ">"
-            if let checkbox = listItem.checkbox {
-                output += "<input type=\"checkbox\" disabled=\"\""
-                if checkbox == .checked {
-                    output += " checked=\"\""
-                }
-                output += " /> "
-            }
-            // A single paragraph is what a tight list item parses to. An item
-            // with blank lines in it has more children, keeps its paragraphs,
-            // and keeps their spacing.
-            let isTight = listItem.childCount == 1 && listItem.child(at: 0) is Paragraph
             let wasTight = inTightItem
-            inTightItem = isTight
-            renderChildren(listItem)
+            inTightItem = inTightList
+            if let task, listItem.child(at: 0) is Paragraph {
+                // The checkbox belongs inside the item's paragraph: inline in a
+                // tight item, inside <p> in a loose one, as GFM emits it.
+                pendingTaskCheckbox = task
+                renderChildren(listItem)
+                pendingTaskCheckbox = nil
+            } else {
+                if let task { output += Self.checkboxHTML(checked: task) }
+                renderChildren(listItem)
+            }
             inTightItem = wasTight
+            // A marker that found no text to trim must not reach the next item.
+            pendingMarkerTrim = false
             output += "</li>\n"
 
         case let table as Table:
@@ -136,9 +147,11 @@ struct MarkdownHTMLRenderer {
         case let paragraph as Paragraph:
             // Inside a tight list item the paragraph *is* the item's line.
             if inTightItem {
+                emitPendingCheckbox()
                 renderChildren(paragraph)
             } else {
                 output += "<p\(dataLine(paragraph, topLevel))>"
+                emitPendingCheckbox()
                 renderChildren(paragraph)
                 output += "</p>\n"
             }
@@ -146,7 +159,12 @@ struct MarkdownHTMLRenderer {
         // MARK: Inlines
 
         case let text as Text:
-            output += escape(text.string)
+            if pendingMarkerTrim {
+                pendingMarkerTrim = false
+                output += escape(Self.trimmingTaskMarker(text.string))
+            } else {
+                output += escape(text.string)
+            }
 
         case let inlineCode as InlineCode:
             output += "<code>\(escape(inlineCode.code))</code>"
@@ -168,9 +186,14 @@ struct MarkdownHTMLRenderer {
 
         case let link as Link:
             output += "<a"
-            if let destination = link.destination, !destination.isEmpty,
-               let href = Self.validatedLinkDestination(destination) {
-                output += " href=\"\(escapeAttribute(href))\""
+            // GFM writes href="" for `[text]()`; only a rejected scheme
+            // leaves the anchor without one.
+            if let destination = link.destination, !destination.isEmpty {
+                if let href = Self.validatedLinkDestination(destination) {
+                    output += " href=\"\(escapeAttribute(href))\""
+                }
+            } else {
+                output += " href=\"\""
             }
             if let title = link.title, !title.isEmpty {
                 output += " title=\"\(escapeAttribute(title))\""
@@ -185,10 +208,7 @@ struct MarkdownHTMLRenderer {
                let src = Self.validatedImageSource(source) {
                 output += " src=\"\(escapeAttribute(src))\""
             }
-            let alt = image.plainText
-            if !alt.isEmpty {
-                output += " alt=\"\(escapeAttribute(alt))\""
-            }
+            output += " alt=\"\(escapeAttribute(image.plainText))\""
             if let title = image.title, !title.isEmpty {
                 output += " title=\"\(escapeAttribute(title))\""
             }
@@ -216,6 +236,70 @@ struct MarkdownHTMLRenderer {
             // commands: render children so no content is ever lost.
             renderChildren(markup)
         }
+    }
+
+    private mutating func renderListChildren(_ list: Markup) {
+        let wasTight = inTightList
+        inTightList = Self.isTight(list)
+        renderChildren(list)
+        inTightList = wasTight
+    }
+
+    private mutating func emitPendingCheckbox() {
+        guard let checked = pendingTaskCheckbox else { return }
+        pendingTaskCheckbox = nil
+        output += Self.checkboxHTML(checked: checked)
+    }
+
+    /// A task item's checked state, or nil when the item is not a task.
+    ///
+    /// `ListItem.checkbox` is the authority, but swift-markdown drops it for
+    /// items inside a blockquote, where the marker arrives as literal text. It
+    /// is read back there — the same `[x]` / `[ ]` prefix GFM treats as a
+    /// checkbox, so this cannot turn a non-task item into one.
+    private mutating func taskState(of item: ListItem) -> Bool? {
+        if let checkbox = item.checkbox { return checkbox == .checked }
+        guard let paragraph = item.child(at: 0) as? Paragraph,
+              let text = paragraph.child(at: 0) as? Text else { return nil }
+        let scalars = Array(text.string.prefix(4))
+        guard scalars.count >= 3, scalars[0] == "[", scalars[2] == "]",
+              scalars[1] == " " || scalars[1] == "x" || scalars[1] == "X" else { return nil }
+        // "[x]text" is not a checkbox; the marker must stand on its own.
+        if scalars.count == 4, !scalars[3].isWhitespace { return nil }
+        pendingMarkerTrim = true
+        return scalars[1] != " "
+    }
+
+    private static func trimmingTaskMarker(_ string: String) -> String {
+        var rest = string.dropFirst(min(3, string.count))
+        if rest.first?.isWhitespace == true { rest = rest.dropFirst() }
+        return String(rest)
+    }
+
+    private static func checkboxHTML(checked: Bool) -> String {
+        "<input type=\"checkbox\" disabled=\"\""
+            + (checked ? " checked=\"\"" : "")
+            + " /> "
+    }
+
+    /// True when the list has no blank line between its blocks. The AST does
+    /// not expose tightness, but the source ranges do: a blank line shows up as
+    /// a jump of more than one line between one block's end and the next one's
+    /// start.
+    private static func isTight(_ list: Markup) -> Bool {
+        var previousEnd: Int?
+        for item in list.children {
+            let blocks = Array(item.children)
+            if let previousEnd, let start = item.range?.lowerBound.line,
+               start > previousEnd + 1 { return false }
+            for index in blocks.indices.dropFirst() {
+                guard let end = blocks[index - 1].range?.upperBound.line,
+                      let start = blocks[index].range?.lowerBound.line else { continue }
+                if start > end + 1 { return false }
+            }
+            previousEnd = blocks.last?.range?.upperBound.line
+        }
+        return true
     }
 
     private mutating func renderChildren(_ markup: Markup) {
@@ -267,7 +351,8 @@ struct MarkdownHTMLRenderer {
     }
 
     private func slugify(_ text: String) -> String {
-        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789-_ ")
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-_ ")
         let scalars = text.lowercased().unicodeScalars.filter { allowed.contains($0) }
         let slug = String(String.UnicodeScalarView(scalars))
             .replacingOccurrences(of: " ", with: "-")
