@@ -531,6 +531,22 @@ extension AppDelegate {
         applySavedTheme()
         welcomeWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        clearWelcomeFocus()
+    }
+
+    /// A new window hands keyboard focus to its first control, which paints a
+    /// focus ring on New Markdown before anyone has touched the keyboard. Hand
+    /// focus back to the window itself: Tab still walks into the controls in
+    /// order, but nothing is focused on arrival.
+    private static func clearWelcomeFocus() {
+        guard let window = welcomeWindow else { return }
+        window.makeFirstResponder(nil)
+        // SwiftUI settles its own focus during the first layout pass, which
+        // runs after the window is on screen, so clear once more behind it.
+        DispatchQueue.main.async {
+            guard let window = AppDelegate.welcomeWindow, window.isKeyWindow else { return }
+            window.makeFirstResponder(nil)
+        }
     }
 
     static func hideWelcome() {
