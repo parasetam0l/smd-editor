@@ -20,6 +20,11 @@ struct MarkdownHTMLRenderer {
     private var tableColumnIndex = 0
     private var inTableHead = false
 
+    /// Set while rendering the single paragraph of a tight list item. GitHub
+    /// drops that paragraph's wrapper, so the text stays on the item's own
+    /// line — which is what keeps a task item's checkbox beside its label.
+    private var inTightItem = false
+
     static func renderFragment(of document: Document) -> String {
         var renderer = MarkdownHTMLRenderer()
         for child in document.children {
@@ -79,7 +84,14 @@ struct MarkdownHTMLRenderer {
                 }
                 output += " /> "
             }
+            // A single paragraph is what a tight list item parses to. An item
+            // with blank lines in it has more children, keeps its paragraphs,
+            // and keeps their spacing.
+            let isTight = listItem.childCount == 1 && listItem.child(at: 0) is Paragraph
+            let wasTight = inTightItem
+            inTightItem = isTight
             renderChildren(listItem)
+            inTightItem = wasTight
             output += "</li>\n"
 
         case let table as Table:
@@ -122,9 +134,14 @@ struct MarkdownHTMLRenderer {
             output += "<hr\(dataLine(markup, topLevel)) />\n"
 
         case let paragraph as Paragraph:
-            output += "<p\(dataLine(paragraph, topLevel))>"
-            renderChildren(paragraph)
-            output += "</p>\n"
+            // Inside a tight list item the paragraph *is* the item's line.
+            if inTightItem {
+                renderChildren(paragraph)
+            } else {
+                output += "<p\(dataLine(paragraph, topLevel))>"
+                renderChildren(paragraph)
+                output += "</p>\n"
+            }
 
         // MARK: Inlines
 

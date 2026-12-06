@@ -35,6 +35,20 @@ import Testing
     #expect(html.contains("todo"))
 }
 
+@Test func taskItemsKeepTheirLabelOnTheCheckboxLine() {
+    let html = render("- [x] done\n- [ ] todo")
+    // A tight item has no paragraph wrapper, so the label stays on the line
+    // the checkbox is on instead of dropping into a block below it.
+    #expect(!html.contains("<p>"))
+    #expect(html.contains(#"checked="" /> done</li>"#))
+    #expect(html.contains(#"disabled="" /> todo</li>"#))
+}
+
+@Test func looseItemsKeepTheirParagraphs() {
+    let html = render("- first\n\n  second\n\n- other")
+    #expect(html.contains("<p>"))
+}
+
 @Test func linksCarryDestinationAndTitle() {
     let html = render(#"[click](https://example.com "the title")"#)
     #expect(html.contains(#"href="https://example.com""#))
