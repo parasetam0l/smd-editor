@@ -76,7 +76,7 @@ final class ScrollSyncController: ObservableObject {
         previewEchoUntil = Date().addingTimeInterval(0.4)
         let (line, frac) = topVisibleAnchor(in: tv)
         let fracR = (frac * 1000).rounded() / 1000
-        let js = "window.smdScrollToLine && window.smdScrollToLine(\(line), \(fracR));"
+        let js = "window.smarkdownScrollToLine && window.smarkdownScrollToLine(\(line), \(fracR));"
         webView?.evaluateJavaScript(js, completionHandler: nil)
     }
 

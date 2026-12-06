@@ -187,7 +187,7 @@ private func utf16LE(_ string: String) throws -> Data {
 @Test @MainActor func savingKeepsExtendedAttributes() throws {
     let url = try temporaryFile(Data("first".utf8))
     defer { try? FileManager.default.removeItem(at: url) }
-    let name = "user.smdeditor.test"
+    let name = "user.smarkdown.test"
     let value = Data("kept".utf8)
     value.withUnsafeBytes { buffer in
         _ = setxattr(url.path, name, buffer.baseAddress, buffer.count, 0, 0)

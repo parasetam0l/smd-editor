@@ -261,27 +261,27 @@ tbody tr:nth-child(2n) { background-color: var(--surface); }
 
 /* Find-in-preview highlights (see findScript). The accent is injected by
    Swift from the system accent so marks follow the user's primary colour. */
-.smd-find {
+.smarkdown-find {
   background-color: color-mix(in srgb, var(--accent) 28%, transparent);
   border-radius: 2px;
 }
-.smd-find.smd-active {
+.smarkdown-find.smarkdown-active {
   background-color: var(--accent);
   color: #fff;
 }
 """#
 
     /// In-preview find/replace support for preview mode: wraps matches in
-    /// `span.smd-find` marks, walks them with `smdStep`, clears on hide.
+    /// `span.smarkdown-find` marks, walks them with `smarkdownStep`, clears on hide.
     static let findScript = #"""
 (function () {
-  window.smdMarks = [];
-  window.smdActive = -1;
+  window.smarkdownMarks = [];
+  window.smarkdownActive = -1;
 
   // Marks every match inside one text node (and the suffixes the marks
   // create), so a node holding several matches is fully covered.
   function markText(node, q, caseSensitive) {
-    var marks = window.smdMarks;
+    var marks = window.smarkdownMarks;
     while (node && node.nodeType === 3) {
       var text = node.nodeValue;
       var hay = caseSensitive ? text : text.toLowerCase();
@@ -289,7 +289,7 @@ tbody tr:nth-child(2n) { background-color: var(--surface); }
       var f = hay.indexOf(needle);
       if (f === -1) return;
       var span = document.createElement('span');
-      span.className = 'smd-find';
+      span.className = 'smarkdown-find';
       span.textContent = text.substring(f, f + q.length);
       var range = document.createRange();
       range.setStart(node, f);
@@ -300,8 +300,8 @@ tbody tr:nth-child(2n) { background-color: var(--surface); }
     }
   }
 
-  window.smdClear = function () {
-    var spans = document.querySelectorAll('span.smd-find');
+  window.smarkdownClear = function () {
+    var spans = document.querySelectorAll('span.smarkdown-find');
     for (var i = 0; i < spans.length; i++) {
       var s = spans[i];
       // Hold the parent: replaceChild detaches the span, so asking it for
@@ -313,12 +313,12 @@ tbody tr:nth-child(2n) { background-color: var(--surface); }
         p.normalize();
       }
     }
-    window.smdMarks = [];
-    window.smdActive = -1;
+    window.smarkdownMarks = [];
+    window.smarkdownActive = -1;
   };
 
-  window.smdSetQuery = function (q, caseSensitive) {
-    window.smdClear();
+  window.smarkdownSetQuery = function (q, caseSensitive) {
+    window.smarkdownClear();
     if (!q) return;
     // Collect text nodes first: marking splits nodes and would confuse a
     // live TreeWalker.
@@ -331,28 +331,28 @@ tbody tr:nth-child(2n) { background-color: var(--surface); }
     // DOM surgery can leave spans detached (nodes split mid-walk); keep the
     // walk list to marks that are really in the document so prev/next never
     // steps onto a phantom.
-    window.smdMarks = window.smdMarks.filter(function (m) {
+    window.smarkdownMarks = window.smarkdownMarks.filter(function (m) {
       return m.isConnected;
     });
-    if (window.smdMarks.length) window.smdStep(1);
+    if (window.smarkdownMarks.length) window.smarkdownStep(1);
   };
 
-  window.smdStep = function (dir) {
-    var marks = window.smdMarks;
+  window.smarkdownStep = function (dir) {
+    var marks = window.smarkdownMarks;
     if (!marks.length) return;
-    if (window.smdActive >= 0 && marks[window.smdActive]) {
-      marks[window.smdActive].classList.remove('smd-active');
+    if (window.smarkdownActive >= 0 && marks[window.smarkdownActive]) {
+      marks[window.smarkdownActive].classList.remove('smarkdown-active');
     }
-    window.smdActive = (window.smdActive + dir + marks.length) % marks.length;
-    var m = marks[window.smdActive];
-    m.classList.add('smd-active');
+    window.smarkdownActive = (window.smarkdownActive + dir + marks.length) % marks.length;
+    var m = marks[window.smarkdownActive];
+    m.classList.add('smarkdown-active');
     m.scrollIntoView({ block: 'center', behavior: 'auto' });
   };
 })();
 """#
 
     /// Inline scroll-sync bridge. Reports the top visible source line to Swift
-    /// and exposes `smdScrollToLine(line)` so Swift can drive the preview.
+    /// and exposes `smarkdownScrollToLine(line)` so Swift can drive the preview.
     static let syncScript = #"""
 (function () {
   var blocks = Array.prototype.slice.call(document.querySelectorAll('[data-line]'));
@@ -389,8 +389,8 @@ tbody tr:nth-child(2n) { background-color: var(--surface); }
       ticking = false;
       if (Date.now() < suppressUntil) return;
       var a = anchorAt(window.scrollY);
-      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.smd) {
-        window.webkit.messageHandlers.smd.postMessage({
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.smarkdown) {
+        window.webkit.messageHandlers.smarkdown.postMessage({
           type: 'scroll', line: a.line, nextLine: a.nextLine,
           frac: Math.round(a.frac * 1000) / 1000
         });
@@ -398,7 +398,7 @@ tbody tr:nth-child(2n) { background-color: var(--surface); }
     });
   }, { passive: true });
 
-  window.smdScrollToLine = function (line, frac) {
+  window.smarkdownScrollToLine = function (line, frac) {
     suppressUntil = Date.now() + 350;
     if (!blocks.length) { window.scrollTo(0, 0); return; }
     var cur = 0;

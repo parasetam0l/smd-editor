@@ -23,7 +23,7 @@ struct MarkdownPreview: NSViewRepresentable {
     func makeNSView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         let contentController = WKUserContentController()
-        contentController.add(context.coordinator, name: "smd")
+        contentController.add(context.coordinator, name: "smarkdown")
         // The page's CSP gives the document no script, so the preview's own
         // bridge has to arrive as a user script: those are injected outside
         // the policy, main frame only.
@@ -71,7 +71,7 @@ struct MarkdownPreview: NSViewRepresentable {
         // The content controller retains the handler; a preview that goes
         // away must not leave it registered.
         webView.configuration.userContentController
-            .removeScriptMessageHandler(forName: "smd")
+            .removeScriptMessageHandler(forName: "smarkdown")
         webView.navigationDelegate = nil
     }
 
@@ -169,7 +169,7 @@ struct MarkdownPreview: NSViewRepresentable {
 
         func userContentController(_ userContentController: WKUserContentController,
                                    didReceive message: WKScriptMessage) {
-            guard message.name == "smd",
+            guard message.name == "smarkdown",
                   message.frameInfo.isMainFrame,
                   let body = message.body as? [String: Any],
                   body["type"] as? String == "scroll",

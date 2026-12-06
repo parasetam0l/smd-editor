@@ -2,5 +2,5 @@
 build/
 .DS_Store
 QuickLookExtension/build/
-QuickLookExtension/MDQuickLook.xcodeproj/
+QuickLookExtension/SMarkdownQuickLook.xcodeproj/
 QuickLookExtension/Info.plist

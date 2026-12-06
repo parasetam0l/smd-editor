@@ -117,9 +117,9 @@ private func render(_ markdown: String) -> String {
     #expect(page.contains("script-src 'none'"))
     // The bridge arrives as an injected user script instead, so the policy
     // cannot disarm scroll sync and find marks along with the document.
-    #expect(!page.contains("smdSetQuery"))
-    #expect(PreviewPage.bridgeScript.contains("smdSetQuery"))
-    #expect(PreviewPage.bridgeScript.contains("smdScrollToLine"))
+    #expect(!page.contains("smarkdownSetQuery"))
+    #expect(PreviewPage.bridgeScript.contains("smarkdownSetQuery"))
+    #expect(PreviewPage.bridgeScript.contains("smarkdownScrollToLine"))
 
     // Raw HTML stays supported on the owner's decision: it reaches the page,
     // where the policy leaves it inert rather than being stripped.

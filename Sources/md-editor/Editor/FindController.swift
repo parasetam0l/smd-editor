@@ -47,7 +47,7 @@ final class FindController: ObservableObject {
     func hide() {
         isVisible = false
         if viewMode == .preview {
-            webView?.evaluateJavaScript("window.smdClear && window.smdClear()",
+            webView?.evaluateJavaScript("window.smarkdownClear && window.smarkdownClear()",
                                         completionHandler: nil)
         } else {
             (textView?.delegate as? MarkdownSourceEditor.Coordinator)?
@@ -98,7 +98,7 @@ final class FindController: ObservableObject {
                                    in: model.text as NSString)
         matchCount = matches.count
         currentMatch = matchCount == 0 ? 0 : 1
-        let js = "window.smdSetQuery && window.smdSetQuery(\(Self.jsString(query)), \(matchCase));"
+        let js = "window.smarkdownSetQuery && window.smarkdownSetQuery(\(Self.jsString(query)), \(matchCase));"
         webView?.evaluateJavaScript(js, completionHandler: nil)
     }
 
@@ -160,7 +160,7 @@ final class FindController: ObservableObject {
             currentMatch = currentMatch <= 1 ? matchCount : currentMatch - 1
         }
         webView?.evaluateJavaScript(
-            "window.smdStep && window.smdStep(\(forward ? 1 : -1))",
+            "window.smarkdownStep && window.smarkdownStep(\(forward ? 1 : -1))",
             completionHandler: nil)
     }
 
