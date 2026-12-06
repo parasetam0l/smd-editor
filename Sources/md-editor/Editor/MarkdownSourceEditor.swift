@@ -9,8 +9,14 @@ import AppKit
 struct MarkdownSourceEditor: NSViewRepresentable {
     @Binding var text: String
     var theme: Theme
+    /// Point size of the source font; see `TextSize`.
+    var fontSize: CGFloat = TextSize.standard
     var syncController: ScrollSyncController
     var findController: FindController?
+
+    static func editorFont(_ size: CGFloat) -> NSFont {
+        .monospacedSystemFont(ofSize: size, weight: .regular)
+    }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(text: $text, syncController: syncController)
@@ -29,7 +35,7 @@ struct MarkdownSourceEditor: NSViewRepresentable {
         textView.isContinuousSpellCheckingEnabled = false
         textView.isGrammarCheckingEnabled = false
         textView.smartInsertDeleteEnabled = false
-        textView.font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+        textView.font = Self.editorFont(fontSize)
         textView.textContainerInset = NSSize(width: 12, height: 10)
         textView.textContainer?.widthTracksTextView = true
         textView.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
@@ -66,6 +72,7 @@ struct MarkdownSourceEditor: NSViewRepresentable {
         context.coordinator.textView = textView
         context.coordinator.scrollView = scrollView
         context.coordinator.theme = theme
+        context.coordinator.fontSize = fontSize
         context.coordinator.applyTheme()
         context.coordinator.scheduleHighlight(immediate: true)
         syncController.registerEditor(textView)
@@ -99,6 +106,10 @@ struct MarkdownSourceEditor: NSViewRepresentable {
         }
         context.coordinator.theme = theme
         context.coordinator.applyTheme()
+        if context.coordinator.fontSize != fontSize {
+            context.coordinator.fontSize = fontSize
+            context.coordinator.applyFontSize()
+        }
     }
 
     // MARK: - Coordinator
@@ -108,6 +119,7 @@ struct MarkdownSourceEditor: NSViewRepresentable {
         private var text: Binding<String>
         var syncController: ScrollSyncController
         var theme: Theme = .system
+        var fontSize: CGFloat = TextSize.standard
 
         weak var textView: MarkdownTextView?
         weak var scrollView: NSScrollView?
@@ -147,7 +159,7 @@ struct MarkdownSourceEditor: NSViewRepresentable {
 
         private func runHighlight() {
             guard let tv = textView, let ts = tv.textStorage else { return }
-            let font = tv.font ?? NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+            let font = tv.font ?? MarkdownSourceEditor.editorFont(fontSize)
             let palette = EditorPalette.current(theme)
             SyntaxHighlighter.highlight(ts, font: font, palette: palette)
             tv.typingAttributes = [
@@ -206,6 +218,15 @@ struct MarkdownSourceEditor: NSViewRepresentable {
                 lastIsDark = isDark
                 scheduleHighlight()
             }
+        }
+
+        /// A new point size re-stamps the font over every highlighted range;
+        /// the highlighter derives headings and code from the base font, so one
+        /// pass is enough.
+        func applyFontSize() {
+            guard let tv = textView else { return }
+            tv.font = MarkdownSourceEditor.editorFont(fontSize)
+            scheduleHighlight(immediate: true)
         }
 
         // MARK: Scroll sync

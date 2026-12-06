@@ -15,6 +15,7 @@ A lightweight, fast Markdown editor and viewer for macOS. Native SwiftUI + AppKi
 - **Export & print**: save as standalone HTML or PDF, or print — rendered through an offscreen WebView so it works in any mode.
 - **Document workflow** owned by the app: one window per file, open/save, recent files, an unsaved-changes guard on close and quit, and crash recovery — dirty buffers are snapshotted and offered back after an interrupted session.
 - **Word & character count** status bar.
+- **Text size** for both panes — the editor's font and the preview's zoom move together — set from the status bar or Settings, with a Reset once it leaves the default.
 - **App icon**, document-type registration (`.md` owned, `.txt` offered), and a reproducible build.
 - **Remote content off by default**: a received document cannot phone home just by being opened. Images are loaded on request from Settings.
 
@@ -83,5 +84,5 @@ Scripts/                    bundle, install, Quick Look, icon, golden capture
 - Visual baselines live in `Goldens/`. Regenerate one with
   `./Scripts/capture-golden.sh Goldens/<name>.png` (the app must be running
   and Screen Recording granted).
-- View modes are on ⌘1 / ⌘2 / ⌘3 (View menu). Appearance, scroll sync and
-  remote image loading live in Settings (⌘,).
+- View modes are on ⌘1 / ⌘2 / ⌘3 (View menu). Appearance, text size, scroll
+  sync and remote image loading live in Settings (⌘,).

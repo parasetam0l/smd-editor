@@ -36,6 +36,8 @@ struct DocumentView: View {
     /// Remote images are a tracking pixel that fires when a received file is
     /// merely opened, so they stay off until the reader asks for them.
     @AppStorage("loadRemoteImages") private var loadRemoteImages = false
+    /// Point size for the editor; the preview zooms to match. See `TextSize`.
+    @AppStorage(TextSize.defaultsKey) private var textSize: Double = Double(TextSize.standard)
     @StateObject private var syncController = ScrollSyncController()
 
     var body: some View {
@@ -134,6 +136,7 @@ struct DocumentView: View {
 
     private var sourceEditor: some View {
         MarkdownSourceEditor(text: $document.text, theme: theme,
+                             fontSize: CGFloat(textSize),
                              syncController: syncController, findController: find)
             .overlay {
                 if document.text.isEmpty {
@@ -160,6 +163,7 @@ struct DocumentView: View {
     private var preview: some View {
         MarkdownPreview(markdown: document.text, baseURL: document.fileURL,
                         theme: theme, allowsRemoteImages: loadRemoteImages,
+                        textSize: CGFloat(textSize),
                         syncController: syncController, findController: find)
     }
 
@@ -171,21 +175,17 @@ struct DocumentView: View {
                 .font(.caption)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
-            Spacer()
-            Text(fileLabel)
-                .font(.caption)
-                .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .truncationMode(.middle)
+            Spacer()
+            // The window title already names the file, so the corner is worth
+            // more as a text-size control than as a second copy of it.
+            TextSizeStepper(size: $textSize)
+                .fixedSize()
         }
         // No opaque band: the frosted window shows through, separated by a
         // hairline, so the bar reads as part of the glass.
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
-    }
-
-    private var fileLabel: String {
-        document.fileURL?.lastPathComponent ?? "Untitled"
     }
 
     private var countText: String {
@@ -218,6 +218,8 @@ struct SettingsView: View {
     @Binding var theme: Theme
     @Binding var syncEnabled: Bool
     @Binding var loadRemoteImages: Bool
+    /// Same key as the status-bar control, so either one moves the other.
+    @AppStorage(TextSize.defaultsKey) private var textSize: Double = Double(TextSize.standard)
     /// Closes the host (sheet or window); falls back to the SwiftUI dismiss.
     var onDismiss: (() -> Void)? = nil
     @State private var isMarkdownDefault = DefaultMarkdownApp.isDefault
@@ -245,6 +247,16 @@ struct SettingsView: View {
                 Text("Auto follows the system appearance.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+
+                HStack(spacing: 10) {
+                    Text("Text size")
+                    Spacer()
+                    Text("\(Int(textSize)) pt")
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                    TextSizeStepper(size: $textSize, style: .control)
+                }
             }
 
             settingsGroup("Editing") {

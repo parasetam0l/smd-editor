@@ -14,6 +14,9 @@ struct MarkdownPreview: NSViewRepresentable {
     /// Off by default: a received document must not phone home just because
     /// it was opened. See `PreviewPage.contentSecurityPolicy`.
     var allowsRemoteImages: Bool = false
+    /// Point size of the source editor; the page zooms by the same ratio so
+    /// the two panes read at one size. See `TextSize`.
+    var textSize: CGFloat = TextSize.standard
     var syncController: ScrollSyncController?
     var findController: FindController?
 
@@ -44,6 +47,7 @@ struct MarkdownPreview: NSViewRepresentable {
         if let findController, findController.isVisible, !findController.query.isEmpty {
             findController.recompute()
         }
+        webView.pageZoom = TextSize.previewZoom(for: textSize)
         context.coordinator.scheduleRender(markdown: markdown, baseURL: baseURL,
                                            theme: theme,
                                            allowsRemoteImages: allowsRemoteImages)
@@ -54,6 +58,10 @@ struct MarkdownPreview: NSViewRepresentable {
         context.coordinator.syncController = syncController
         syncController?.webView = webView
         findController?.webView = webView
+        // Zoom is applied here rather than through a reload: pageZoom rescales
+        // the page that is already loaded, so a size step costs no re-render.
+        let zoom = TextSize.previewZoom(for: textSize)
+        if webView.pageZoom != zoom { webView.pageZoom = zoom }
         context.coordinator.scheduleRender(markdown: markdown, baseURL: baseURL,
                                            theme: theme,
                                            allowsRemoteImages: allowsRemoteImages)
