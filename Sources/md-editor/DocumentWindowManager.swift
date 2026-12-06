@@ -61,7 +61,7 @@ final class DocumentWindowManager: NSObject, NSWindowDelegate {
 
     func openDocumentPanel(origin: DocumentOrigin = .welcome) {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = MarkdownDocument.readableContentTypes
+        panel.allowedContentTypes = MarkdownDocument.openContentTypes
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         if panel.runModal() == .OK, let url = panel.url {
@@ -69,8 +69,42 @@ final class DocumentWindowManager: NSObject, NSWindowDelegate {
         }
     }
 
-    private func makeController(model: MarkdownDocument, origin: DocumentOrigin) {
-        let controller = DocumentWindowController(model: model, origin: origin)
+    /// Pull buffers written by an interrupted session back into windows. This
+    /// runs before the plain file restore, which then dedupes against them, so
+    /// a file that was open with unsaved edits comes back with those edits
+    /// rather than with whatever last reached the disk.
+    func restoreRecoveredBuffers() {
+        for snapshot in RecoveryStore.shared.pending() {
+            let url = snapshot.path.map { URL(fileURLWithPath: $0) }
+            let exists = url.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+            var onDiskText: String?
+            if let url, exists, let onDisk = try? MarkdownDocument.open(url: url) {
+                if onDisk.text == snapshot.text {
+                    // Nothing was lost: the file already holds the buffer.
+                    RecoveryStore.shared.discard(id: snapshot.id)
+                    continue
+                }
+                onDiskText = onDisk.text
+            }
+            if snapshot.text.isEmpty, !exists {
+                RecoveryStore.shared.discard(id: snapshot.id)
+                continue
+            }
+            let saved = UserDefaults.standard.string(forKey: "viewMode")
+            let mode = ViewMode(rawValue: saved ?? "") ?? .split
+            let model = MarkdownDocument(text: snapshot.text,
+                                         fileURL: exists ? url : nil,
+                                         viewMode: mode,
+                                         savedText: onDiskText ?? "",
+                                         isRecovered: true)
+            makeController(model: model, origin: .welcome, recoveryID: snapshot.id)
+        }
+    }
+
+    private func makeController(model: MarkdownDocument, origin: DocumentOrigin,
+                                recoveryID: String? = nil) {
+        let controller = DocumentWindowController(model: model, origin: origin,
+                                                  recoveryID: recoveryID)
         controllers.append(controller)
         controller.window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -100,10 +134,17 @@ final class DocumentWindowController: NSObject, NSWindowDelegate {
     let find = FindController()
     private var cancellable: AnyCancellable?
     private(set) var window: NSWindow?
+    /// Identifies this window's recovery snapshot; a restored window reuses
+    /// the id it was recovered from so the file is updated in place.
+    private let recoveryID: String
+    private var textCancellable: AnyCancellable?
+    private var recoveryTask: Task<Void, Never>?
 
-    init(model: MarkdownDocument, origin: DocumentOrigin = .welcome) {
+    init(model: MarkdownDocument, origin: DocumentOrigin = .welcome,
+         recoveryID: String? = nil) {
         self.model = model
         self.origin = origin
+        self.recoveryID = recoveryID ?? UUID().uuidString
         super.init()
         let win = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1000, height: 680),
@@ -115,6 +156,9 @@ final class DocumentWindowController: NSObject, NSWindowDelegate {
         win.titlebarAppearsTransparent = true
         win.titlebarSeparatorStyle = .none
         win.styleMask.insert(.fullSizeContentView)
+        // The compact toolbar keeps the bar's own band as thin as the mode
+        // switch allows.
+        win.toolbarStyle = .unifiedCompact
         win.isOpaque = true
         win.backgroundColor = .windowBackgroundColor
         win.representedURL = model.fileURL
@@ -140,6 +184,40 @@ final class DocumentWindowController: NSObject, NSWindowDelegate {
             }
         }
         window = win
+        // Recovery is staged from the text with a debounce, so typing does
+        // not pay for a disk write per keystroke while a crash loses at most
+        // the last second of work.
+        textCancellable = model.$text
+            .dropFirst()
+            .sink { [weak self] _ in self?.scheduleRecovery() }
+        syncRecovery()
+    }
+
+    // MARK: Recovery
+
+    private func scheduleRecovery() {
+        recoveryTask?.cancel()
+        recoveryTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 750_000_000)
+            guard !Task.isCancelled else { return }
+            self?.syncRecovery()
+        }
+    }
+
+    /// Writes the dirty buffer to the recovery store, or clears its snapshot
+    /// once there is nothing left to lose.
+    private func syncRecovery() {
+        guard model.isDirty else {
+            RecoveryStore.shared.discard(id: recoveryID)
+            return
+        }
+        RecoveryStore.shared.stage(RecoverySnapshot(
+            id: recoveryID,
+            path: model.fileURL?.path,
+            text: model.text,
+            savedText: model.savedText,
+            wasRecovered: model.isRecovered,
+            modified: Date()))
     }
 
     // MARK: Menu-facing actions
@@ -154,7 +232,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate {
     @discardableResult
     func saveDocumentAs() -> Bool {
         let panel = NSSavePanel()
-        panel.allowedContentTypes = MarkdownDocument.readableContentTypes
+        panel.allowedContentTypes = MarkdownDocument.saveContentTypes
         panel.nameFieldStringValue = model.fileURL?.lastPathComponent ?? "Untitled.md"
         guard panel.runModal() == .OK, let url = panel.url else { return false }
         // A second window on the same file would give that file two sources
@@ -174,6 +252,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate {
         }
         do {
             try model.saveAs(url)
+            RecoveryStore.shared.discard(id: recoveryID)
             NSDocumentController.shared.noteNewRecentDocumentURL(url)
             return true
         } catch {
@@ -188,6 +267,10 @@ final class DocumentWindowController: NSObject, NSWindowDelegate {
     /// for the teardown hook (welcome vs quit).
     func windowWillClose(_ notification: Notification) {
         AppDelegate.lastClosedDocumentOrigin = origin
+        recoveryTask?.cancel()
+        // Reaching here means the close guard already ran: the buffer was
+        // saved, or the user chose to discard it.
+        RecoveryStore.shared.discard(id: recoveryID)
         DocumentWindowManager.shared.remove(self)
     }
 
@@ -219,6 +302,10 @@ final class DocumentWindowController: NSObject, NSWindowDelegate {
         case .alertFirstButtonReturn:
             return save(model)
         case .alertSecondButtonReturn:
+            // Discarded for good: the snapshot must not bring it back on the
+            // next launch, and on the quit path this window may never see
+            // windowWillClose.
+            RecoveryStore.shared.discard(id: recoveryID)
             return true
         default:
             return false
@@ -231,10 +318,11 @@ final class DocumentWindowController: NSObject, NSWindowDelegate {
         do {
             if model.fileURL == nil {
                 let panel = NSSavePanel()
-                panel.allowedContentTypes = MarkdownDocument.readableContentTypes
+                panel.allowedContentTypes = MarkdownDocument.saveContentTypes
                 panel.nameFieldStringValue = "Untitled.md"
                 guard panel.runModal() == .OK, let url = panel.url else { return false }
                 try model.saveAs(url)
+                RecoveryStore.shared.discard(id: recoveryID)
                 NSDocumentController.shared.noteNewRecentDocumentURL(url)
                 return true
             }
@@ -242,6 +330,7 @@ final class DocumentWindowController: NSObject, NSWindowDelegate {
                 return false
             }
             try model.save()
+            RecoveryStore.shared.discard(id: recoveryID)
             return true
         } catch {
             presentSaveError(error)
@@ -266,6 +355,10 @@ final class DocumentWindowController: NSObject, NSWindowDelegate {
             // file on disk has moved past.
             return saveDocumentAs()
         case .alertSecondButtonReturn:
+            // Discarded for good: the snapshot must not bring it back on the
+            // next launch, and on the quit path this window may never see
+            // windowWillClose.
+            RecoveryStore.shared.discard(id: recoveryID)
             return true
         default:
             return false

@@ -36,7 +36,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             AppDelegate.applySavedTheme()
             AppDelegate.markAllWindowsNonRestorable()
             buildMenuBar()
-            // Before the welcome gate: a restored session owns the launch.
+            // Before the welcome gate: recovered buffers and a restored
+            // session own the launch.
+            DocumentWindowManager.shared.restoreRecoveredBuffers()
             restoreInterruptedSession()
             AppDelegate.maybeShowWelcome()
         }
@@ -159,6 +161,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             // session; drop the reference so the next show recreates it.
             if closing === AppDelegate.settingsWindow {
                 AppDelegate.settingsWindow = nil
+                // Settings is not a document: with no other window, the
+                // welcome has to come back rather than leaving the app with
+                // zero windows.
+                AppDelegate.maybeShowWelcome()
                 return
             }
             guard closing === AppDelegate.welcomeWindow else { return }
@@ -183,7 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         let appMenu = NSMenu(title: "sMarkdown Editor")
         appItem.submenu = appMenu
         appMenu.addItem(withTitle: "About sMarkdown Editor",
-                        action: Selector(("orderFrontStandardAboutPanel:")), keyEquivalent: "")
+                        action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
         let settings = appMenu.addItem(withTitle: "Settings…",
                                        action: #selector(AppDelegate.settingsMenu(_:)),
@@ -191,16 +197,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         settings.target = AppDelegate.shared
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Hide sMarkdown Editor",
-                        action: Selector(("hide:")), keyEquivalent: "h")
+                        action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         let hideOthers = appMenu.addItem(withTitle: "Hide Others",
-                                         action: Selector(("hideOtherApplications:")),
+                                         action: #selector(NSApplication.hideOtherApplications(_:)),
                                          keyEquivalent: "h")
         hideOthers.keyEquivalentModifierMask = [.command, .option]
         appMenu.addItem(withTitle: "Show All",
-                        action: Selector(("unhideAllApplications:")), keyEquivalent: "")
+                        action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Quit sMarkdown Editor",
-                        action: Selector(("terminate:")), keyEquivalent: "q")
+                        action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
         // File menu
         let fileItem = main.addItem(withTitle: "File", action: nil, keyEquivalent: "")
@@ -236,15 +242,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         let editItem = main.addItem(withTitle: "Edit", action: nil, keyEquivalent: "")
         let edit = NSMenu(title: "Edit")
         editItem.submenu = edit
-        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
-        let redo = edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Undo", action: NSSelectorFromString("undo:"), keyEquivalent: "z")
+        let redo = edit.addItem(withTitle: "Redo", action: NSSelectorFromString("redo:"), keyEquivalent: "z")
         redo.keyEquivalentModifierMask = [.command, .shift]
         edit.addItem(.separator())
-        edit.addItem(withTitle: "Cut", action: Selector(("cut:")), keyEquivalent: "x")
-        edit.addItem(withTitle: "Copy", action: Selector(("copy:")), keyEquivalent: "c")
-        edit.addItem(withTitle: "Paste", action: Selector(("paste:")), keyEquivalent: "v")
-        edit.addItem(withTitle: "Delete", action: Selector(("delete:")), keyEquivalent: "")
-        edit.addItem(withTitle: "Select All", action: Selector(("selectAll:")), keyEquivalent: "a")
+        edit.addItem(withTitle: "Cut", action: NSSelectorFromString("cut:"), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: NSSelectorFromString("copy:"), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: NSSelectorFromString("paste:"), keyEquivalent: "v")
+        edit.addItem(withTitle: "Delete", action: NSSelectorFromString("delete:"), keyEquivalent: "")
+        edit.addItem(withTitle: "Select All", action: NSSelectorFromString("selectAll:"), keyEquivalent: "a")
         edit.addItem(.separator())
 
         // Find submenu: our own bar (the system NSTextFinder bar never
@@ -277,8 +283,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         let windowMenu = NSMenu(title: "Window")
         windowItem.submenu = windowMenu
         windowMenu.addItem(withTitle: "Minimize",
-                           action: Selector(("performMiniaturize:")), keyEquivalent: "m")
-        windowMenu.addItem(withTitle: "Zoom", action: Selector(("performZoom:")), keyEquivalent: "")
+                           action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        windowMenu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         NSApp.windowsMenu = windowMenu
 
         NSApp.mainMenu = main
@@ -537,6 +543,7 @@ extension AppDelegate {
         guard !welcomeUserClosed else { return }
         let hasDocumentWindow = NSApp.windows.contains { window in
             window !== welcomeWindow
+                && window !== settingsWindow
                 && window.isVisible
                 && !isPanelWindow(window)
         }
@@ -576,7 +583,7 @@ extension AppDelegate {
     static func showSettings() {
         if settingsWindow == nil {
             let win = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 440, height: 380),
+                contentRect: NSRect(x: 0, y: 0, width: 440, height: 520),
                 styleMask: [.titled, .closable],
                 backing: .buffered, defer: false)
             win.title = "Settings"
