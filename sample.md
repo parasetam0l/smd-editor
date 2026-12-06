@@ -1,4 +1,4 @@
-# sMD Editor sample
+# sMarkdown Editor sample
 
 A smoke test for the **phase 2 viewer** — everything below is parsed by
 swift-markdown and rendered by our own HTML renderer.

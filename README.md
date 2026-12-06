@@ -1,8 +1,8 @@
-# sMD Editor
+# sMarkdown Editor
 
 A lightweight, fast Markdown editor and viewer for macOS. Native SwiftUI + AppKit — no Electron, no web runtime.
 
-![sMD Editor](Resources/AppIcon-src.png)
+![sMarkdown Editor](Resources/AppIcon-src.png)
 
 ## Features
 

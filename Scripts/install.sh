@@ -14,7 +14,5 @@ osascript -e 'tell application id "local.smdeditor" to quit' 2>/dev/null || true
 sleep 1
 
 rm -rf "$DEST"
-# Remove a previous install under the old name so no duplicate lingers.
-rm -rf "/Applications/sMD Editor.app"
 cp -R "$APP" "$DEST"
 echo "Installed $DEST"
