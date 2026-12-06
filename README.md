@@ -57,7 +57,7 @@ Sources/md-editor/
   Views/                    WKWebView preview
   Exporting/                HTML/PDF/print
 Tests/MDEditorTests/        renderer, document, recovery and style tests
-Scripts/                    bundle, install, Quick Look, icon, golden capture
+Scripts/                    bundle, install, Quick Look, icon, screen capture
 ```
 
 ## Known limits / next steps
@@ -81,8 +81,8 @@ Scripts/                    bundle, install, Quick Look, icon, golden capture
 
 ## Development
 
-- Visual baselines live in `Goldens/`. Regenerate one with
-  `./Scripts/capture-golden.sh Goldens/<name>.png` (the app must be running
-  and Screen Recording granted).
+- `./Scripts/capture-golden.sh <out.png>` grabs the running window to a PNG for a
+  before/after comparison (the app must be running and Screen Recording
+  granted). Screenshots are not committed.
 - View modes are on ⌘1 / ⌘2 / ⌘3 (View menu). Appearance, text size, scroll
   sync and remote image loading live in Settings (⌘,).
