@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Testing
 
@@ -13,6 +14,17 @@ private func temporaryFile(_ bytes: Data) throws -> URL {
         .appendingPathComponent("md-editor-test-\(UUID().uuidString).md")
     try bytes.write(to: url)
     return url
+}
+
+private func extendedAttribute(_ name: String, at url: URL) -> Data? {
+    let size = getxattr(url.path, name, nil, 0, 0, 0)
+    guard size > 0 else { return nil }
+    var buffer = [UInt8](repeating: 0, count: size)
+    let read = buffer.withUnsafeMutableBytes {
+        getxattr(url.path, name, $0.baseAddress, size, 0, 0)
+    }
+    guard read > 0 else { return nil }
+    return Data(buffer[0..<read])
 }
 
 private func utf16LE(_ string: String) throws -> Data {
@@ -42,7 +54,10 @@ private func utf16LE(_ string: String) throws -> Data {
 
     let document = try MarkdownDocument.open(url: url)
     #expect(document.fileEncoding == .utf16LittleEndian)
-    #expect(document.text.contains(text))
+    #expect(document.text == text)
+    // The mark is remembered, not left in the buffer as an invisible
+    // character the reader can delete.
+    #expect(!document.text.hasPrefix("\u{FEFF}"))
     #expect(document.isDirty == false)
     #expect(document.hasExternalChanges() == false)
 
@@ -117,4 +132,95 @@ private func utf16LE(_ string: String) throws -> Data {
 
     #expect(document.hasExternalChanges() == false)
     #expect(try Data(contentsOf: url) == Data(document.text.utf8))
+}
+
+// MARK: - Opening a file that is not a document
+
+@Test @MainActor func binaryFileIsRefused() throws {
+    let bytes = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x01])
+    let url = try temporaryFile(bytes)
+    defer { try? FileManager.default.removeItem(at: url) }
+
+    #expect(throws: MarkdownDocumentError.self) {
+        try MarkdownDocument.open(url: url)
+    }
+}
+
+@Test @MainActor func oversizedFileIsRefusedBeforeItIsRead() throws {
+    let url = try temporaryFile(Data("12345678".utf8))
+    defer { try? FileManager.default.removeItem(at: url) }
+
+    #expect(throws: MarkdownDocumentError.self) {
+        try MarkdownDocument.open(url: url, maximumSize: 4)
+    }
+}
+
+@Test @MainActor func directoryIsRefused() throws {
+    let directory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("md-editor-dir-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+
+    #expect(throws: MarkdownDocumentError.self) {
+        try MarkdownDocument.open(url: directory)
+    }
+}
+
+// MARK: - A save does not re-permission the file it writes
+
+@Test @MainActor func savingKeepsTheFilesPermissions() throws {
+    let url = try temporaryFile(Data("first".utf8))
+    defer { try? FileManager.default.removeItem(at: url) }
+    try FileManager.default.setAttributes([.posixPermissions: 0o600],
+                                          ofItemAtPath: url.path)
+
+    let document = try MarkdownDocument.open(url: url)
+    document.text = "second"
+    try document.save()
+
+    let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+    let mode = attributes[.posixPermissions] as? NSNumber
+    #expect(mode?.intValue == 0o600)
+    #expect(try Data(contentsOf: url) == Data("second".utf8))
+}
+
+@Test @MainActor func savingKeepsExtendedAttributes() throws {
+    let url = try temporaryFile(Data("first".utf8))
+    defer { try? FileManager.default.removeItem(at: url) }
+    let name = "user.smdeditor.test"
+    let value = Data("kept".utf8)
+    value.withUnsafeBytes { buffer in
+        _ = setxattr(url.path, name, buffer.baseAddress, buffer.count, 0, 0)
+    }
+
+    let document = try MarkdownDocument.open(url: url)
+    document.text = "second"
+    try document.save()
+
+    #expect(extendedAttribute(name, at: url) == value)
+}
+
+// MARK: - Save As must not move the buffer's encoding until it succeeds
+
+@Test @MainActor func failedSaveAsLeavesTheBufferOnItsOwnFileAndEncoding() throws {
+    let source = try temporaryFile(Data("plain".utf8))
+    let target = try temporaryFile(Data([0xE9, 0x20, 0x41])) // Latin-1, not UTF-8
+    defer {
+        try? FileManager.default.removeItem(at: source)
+        try? FileManager.default.removeItem(at: target)
+    }
+    let document = try MarkdownDocument.open(url: source)
+    #expect(document.fileEncoding == .utf8)
+    #expect(document.fileURL == source)
+
+    // An em dash has no Latin-1 representation, so writing to the Latin-1
+    // target must fail rather than silently degrade the text.
+    document.text = "em dash — not Latin-1"
+
+    #expect(throws: (any Error).self) {
+        try document.saveAs(target)
+    }
+    #expect(document.fileEncoding == .utf8)
+    #expect(document.fileURL == source)
+    #expect(try Data(contentsOf: target) == Data([0xE9, 0x20, 0x41]))
 }
