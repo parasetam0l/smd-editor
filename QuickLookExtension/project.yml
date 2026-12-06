@@ -1,6 +1,6 @@
 name: SMarkdownQuickLook
 options:
-  bundleIdPrefix: local.smarkdown
+  bundleIdPrefix: com.smarkdowneditor
   deploymentTarget:
     macOS: "26.0"
   createIntermediateGroups: true
@@ -36,4 +36,5 @@ targets:
             QLSupportsSearchableItems: false
     settings:
       base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.smarkdowneditor.quicklook
         CODE_SIGN_ENTITLEMENTS: SMarkdownQuickLook.entitlements

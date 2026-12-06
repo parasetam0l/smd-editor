@@ -10,7 +10,7 @@ DEST="/Applications/sMarkdown Editor.app"
 
 [ -d "$APP" ] || { echo "not built: run make-app.sh" >&2; exit 1; }
 
-osascript -e 'tell application id "local.smarkdown" to quit' 2>/dev/null || true
+osascript -e 'tell application id "com.smarkdowneditor" to quit' 2>/dev/null || true
 sleep 1
 
 rm -rf "$DEST"

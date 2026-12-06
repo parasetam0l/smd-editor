@@ -29,7 +29,7 @@ final class RecoveryStore: @unchecked Sendable {
 
     private let directory: URL
     private let fileManager: FileManager
-    private let queue = DispatchQueue(label: "local.smarkdown.recovery", qos: .utility)
+    private let queue = DispatchQueue(label: "com.smarkdowneditor.recovery", qos: .utility)
 
     init(directory: URL? = nil, fileManager: FileManager = .default) {
         self.fileManager = fileManager
