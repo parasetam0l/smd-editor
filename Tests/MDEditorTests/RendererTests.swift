@@ -141,3 +141,24 @@ private func render(_ markdown: String) -> String {
     #expect(!PreviewPage.html(markdown: #"<img src="javascript:x">"#)
         .contains("javascript:"))
 }
+
+
+// MARK: Remote content policy
+
+@Test func remoteImagesAreBlockedUnlessTheReaderEnablesThem() {
+    let blocked = PreviewPage.contentSecurityPolicy(allowsRemoteImages: false)
+    #expect(blocked.contains("img-src data: file:"))
+    #expect(!blocked.contains("https:"))
+    #expect(!blocked.contains("http:"))
+
+    let allowed = PreviewPage.contentSecurityPolicy(allowsRemoteImages: true)
+    #expect(allowed.contains("img-src https: data: file:"))
+    // Even when remote images are enabled, plaintext is not.
+    #expect(!allowed.contains("http:"))
+}
+
+@Test func thePreviewUsesTheBlockedPolicyByDefault() {
+    let page = PreviewPage.html(markdown: "# Title\n\ntext")
+    #expect(page.contains(PreviewPage.contentSecurityPolicy(allowsRemoteImages: false)))
+    #expect(!page.contains(#"img-src https:"#))
+}

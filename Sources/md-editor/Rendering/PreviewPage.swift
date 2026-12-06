@@ -23,13 +23,24 @@ enum PreviewPage {
     /// The preview's own scripts are injected as a user script (see
     /// `bridgeScript`), which a page's CSP does not govern, so the document
     /// can be given none: raw HTML in a markdown file cannot run script, open
-    /// a subframe, or reach the network beyond the image sources the renderer
-    /// already allows.
-    static let contentSecurityPolicy = "default-src 'none'; script-src 'none'; "
-        + "style-src 'unsafe-inline'; img-src https: http: data: file:;"
-        + " font-src 'none'; connect-src 'none'; media-src 'none';"
-        + " object-src 'none'; frame-src 'none'; base-uri 'none';"
-        + " form-action 'none'"
+    /// a subframe, or reach the network.
+    ///
+    /// Remote images are off by default. A single `![](https://…)` in a
+    /// received file otherwise fires a request the instant the document is
+    /// opened, leaking the reader's IP, the time, and the fact that this file
+    /// was read — before anyone has looked at it. When enabled, only HTTPS is
+    /// allowed: a plaintext beacon is readable on the path.
+    static func contentSecurityPolicy(allowsRemoteImages: Bool) -> String {
+        let images = allowsRemoteImages
+            ? "img-src https: data: file:;"
+            : "img-src data: file:;"
+        return "default-src 'none'; script-src 'none'; "
+            + "style-src 'unsafe-inline'; "
+            + images
+            + " font-src 'none'; connect-src 'none'; media-src 'none';"
+            + " object-src 'none'; frame-src 'none'; base-uri 'none';"
+            + " form-action 'none'"
+    }
 
     /// Scroll sync and find marks, injected at document end. They live outside
     /// the document so `script-src 'none'` disarms the document's markup
@@ -38,7 +49,8 @@ enum PreviewPage {
         syncScript + "\n" + findScript
     }
 
-    static func html(markdown: String, theme: Theme = .system) -> String {
+    static func html(markdown: String, theme: Theme = .system,
+                     allowsRemoteImages: Bool = false) -> String {
         let document = Document(parsing: markdown)
         var fragment = MarkdownHTMLRenderer.renderFragment(of: document)
         if fragment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -51,7 +63,7 @@ enum PreviewPage {
         <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta http-equiv="Content-Security-Policy" content="\(contentSecurityPolicy)">
+        <meta http-equiv="Content-Security-Policy" content="\(contentSecurityPolicy(allowsRemoteImages: allowsRemoteImages))">
         <style>
         \(stylesheet)
         :root { --accent: \(Self.accentHex); }
@@ -73,6 +85,9 @@ enum PreviewPage {
 
 :root {
   color-scheme: light dark;
+  /* Native thin scrollers instead of the wide legacy bar some Macs show;
+     no custom ::-webkit-scrollbar, so overlay behaviour is kept. */
+  scrollbar-width: thin;
   --bg: #fcfcfd;
   --fg: #1f2328;
   --muted: #59636e;

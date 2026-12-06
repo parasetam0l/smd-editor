@@ -11,6 +11,9 @@ struct MarkdownPreview: NSViewRepresentable {
     var markdown: String
     var baseURL: URL?
     var theme: Theme = .system
+    /// Off by default: a received document must not phone home just because
+    /// it was opened. See `PreviewPage.contentSecurityPolicy`.
+    var allowsRemoteImages: Bool = false
     var syncController: ScrollSyncController?
     var findController: FindController?
 
@@ -41,7 +44,9 @@ struct MarkdownPreview: NSViewRepresentable {
         if let findController, findController.isVisible, !findController.query.isEmpty {
             findController.recompute()
         }
-        context.coordinator.scheduleRender(markdown: markdown, baseURL: baseURL, theme: theme)
+        context.coordinator.scheduleRender(markdown: markdown, baseURL: baseURL,
+                                           theme: theme,
+                                           allowsRemoteImages: allowsRemoteImages)
         return webView
     }
 
@@ -49,7 +54,17 @@ struct MarkdownPreview: NSViewRepresentable {
         context.coordinator.syncController = syncController
         syncController?.webView = webView
         findController?.webView = webView
-        context.coordinator.scheduleRender(markdown: markdown, baseURL: baseURL, theme: theme)
+        context.coordinator.scheduleRender(markdown: markdown, baseURL: baseURL,
+                                           theme: theme,
+                                           allowsRemoteImages: allowsRemoteImages)
+    }
+
+    static func dismantleNSView(_ webView: WKWebView, coordinator: Coordinator) {
+        // The content controller retains the handler; a preview that goes
+        // away must not leave it registered.
+        webView.configuration.userContentController
+            .removeScriptMessageHandler(forName: "smd")
+        webView.navigationDelegate = nil
     }
 
     func makeCoordinator() -> Coordinator {
@@ -69,17 +84,20 @@ struct MarkdownPreview: NSViewRepresentable {
         private var pendingMarkdown: String?
         private var lastLoadedTheme: Theme?
         private var lastBaseURL: URL?
+        private var lastLoadedRemoteImages: Bool?
         /// Set when we start a load ourselves; the navigation policy allows
         /// exactly one navigation per armed load and denies everything else.
         private var expectingInitialLoad = false
 
-        func scheduleRender(markdown: String, baseURL: URL?, theme: Theme) {
+        func scheduleRender(markdown: String, baseURL: URL?, theme: Theme,
+                            allowsRemoteImages: Bool) {
             // Skip redundant work when neither content nor theme changed.
             // The pending check is synchronous: updateNSView follows
             // makeNSView in the same turn, before the queued render task
             // runs, and would otherwise schedule the same load twice.
             if markdown == lastLoadedMarkdown, markdown == pendingMarkdown,
-               theme == lastLoadedTheme, webView != nil {
+               theme == lastLoadedTheme, baseURL == lastBaseURL,
+               allowsRemoteImages == lastLoadedRemoteImages, webView != nil {
                 return
             }
             pendingMarkdown = markdown
@@ -96,22 +114,25 @@ struct MarkdownPreview: NSViewRepresentable {
                     try? await Task.sleep(nanoseconds: delay)
                     if Task.isCancelled { return }
                 }
-                self?.render(markdown: markdown, baseURL: baseURL, theme: theme)
+                self?.render(markdown: markdown, baseURL: baseURL, theme: theme,
+                             allowsRemoteImages: allowsRemoteImages)
             }
         }
 
-        private func render(markdown: String, baseURL: URL?, theme: Theme) {
+        private func render(markdown: String, baseURL: URL?, theme: Theme,
+                            allowsRemoteImages: Bool) {
             guard let webView else { return }
             let isFirstLoad = lastLoadedMarkdown == nil
             lastLoadedMarkdown = markdown
             lastLoadedTheme = theme
-
+            lastLoadedRemoteImages = allowsRemoteImages
             lastBaseURL = baseURL
             let load = {
                 self.expectingInitialLoad = true
-                _ = webView.loadHTMLString(PreviewPage.html(markdown: markdown,
-                                                            theme: theme),
-                                           baseURL: baseURL)
+                _ = webView.loadHTMLString(
+                    PreviewPage.html(markdown: markdown, theme: theme,
+                                     allowsRemoteImages: allowsRemoteImages),
+                    baseURL: baseURL)
             }
 
             if isFirstLoad {
@@ -197,7 +218,8 @@ struct MarkdownPreview: NSViewRepresentable {
             guard let markdown = lastLoadedMarkdown else { return }
             lastLoadedMarkdown = nil
             render(markdown: markdown, baseURL: lastBaseURL,
-                   theme: lastLoadedTheme ?? .system)
+                   theme: lastLoadedTheme ?? .system,
+                   allowsRemoteImages: lastLoadedRemoteImages ?? false)
         }
     }
 }
