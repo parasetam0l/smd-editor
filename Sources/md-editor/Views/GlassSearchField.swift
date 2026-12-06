@@ -58,6 +58,7 @@ struct GlassSearchField<Trailing: View>: View {
                 .textFieldStyle(.plain)
                 .font(.body)
                 .frame(width: width)
+                .accessibilityLabel(Text(placeholder))
                 .focused(focused)
                 .onSubmit { onSubmit?() }
                 .onChange(of: text) { _, newValue in onChange?(newValue) }
@@ -66,6 +67,7 @@ struct GlassSearchField<Trailing: View>: View {
                 .textFieldStyle(.plain)
                 .font(.body)
                 .frame(width: width)
+                .accessibilityLabel(Text(placeholder))
                 .onSubmit { onSubmit?() }
                 .onChange(of: text) { _, newValue in onChange?(newValue) }
         }

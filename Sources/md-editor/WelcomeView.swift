@@ -11,7 +11,10 @@ struct WelcomeView: View {
     @State private var query = ""
     @FocusState private var searchFieldFocused: Bool
     @State private var hovered: URL?
-    @State private var selected: URL?
+    /// The row that holds keyboard focus. Each row is its own focus stop, so
+    /// the system draws the same focus effect here as on the buttons — a
+    /// hand-drawn ring could only ever approximate it.
+    @FocusState private var focusedRow: URL?
     @State private var hoveredAction: String?
 
     private var documents: NSDocumentController { .shared }
@@ -141,12 +144,13 @@ struct WelcomeView: View {
                               shortcut: String, primary: Bool,
                               action: @escaping () -> Void) -> some View {
         let hot = hoveredAction == id
+        let accent = WelcomeTokens.accentButton
         return Button(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: symbol).font(.system(size: 13, weight: .medium))
                 Text(title).fontWeight(.medium)
                 Spacer()
-                keycap(shortcut)
+                keycap(shortcut, onAccent: primary).accessibilityHidden(true)
             }
             .frame(height: WelcomeTokens.Metric.buttonHeight)
             .padding(.horizontal, 12)
@@ -154,32 +158,42 @@ struct WelcomeView: View {
             .background(
                 RoundedRectangle(cornerRadius: WelcomeTokens.Metric.radius, style: .continuous)
                     .fill(primary
-                          ? Color.accentColor.opacity(hot ? 1 : 0.92)
+                          ? accent.fill
                           : WelcomeTokens.rowWash.opacity(hot ? 1 : 0.55)))
-            .overlay(
-                RoundedRectangle(cornerRadius: WelcomeTokens.Metric.radius, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(colors: [.white.opacity(primary ? 0.30 : 0.10),
-                                                .white.opacity(0)],
-                                       startPoint: .top, endPoint: .center),
-                        lineWidth: 1))
+            .overlay {
+                if primary {
+                    // A filled control carries a lit top edge.
+                    RoundedRectangle(cornerRadius: WelcomeTokens.Metric.radius, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(colors: [.white.opacity(hot ? 0.42 : 0.30),
+                                                    .white.opacity(0)],
+                                           startPoint: .top, endPoint: .center),
+                            lineWidth: 1)
+                } else {
+                    // The quiet controls are outlined all the way round; a
+                    // gradient that fades out read as a broken border.
+                    RoundedRectangle(cornerRadius: WelcomeTokens.Metric.radius, style: .continuous)
+                        .strokeBorder(WelcomeTokens.controlBorder, lineWidth: 1)
+                }
+            }
             .shadow(color: WelcomeTokens.elevation, radius: 6, y: 2)
-            .foregroundStyle(primary ? .white : .primary)
+            .foregroundStyle(primary ? accent.label : .primary)
         }
         .buttonStyle(.plain)
-        .focusEffectDisabled()  // no focus-ring blur around the control
         .onHover { hoveredAction = $0 ? id : (hoveredAction == id ? nil : hoveredAction) }
     }
 
-    private func keycap(_ text: String) -> some View {
-        Text(text)
+    private func keycap(_ text: String, onAccent: Bool = false) -> some View {
+        let tint: Color = onAccent ? WelcomeTokens.accentButton.label : .secondary
+        return Text(text)
             .font(.caption2.monospacedDigit())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(tint.opacity(onAccent ? 0.9 : 1))
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
             .background(
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .strokeBorder(WelcomeTokens.hairline, lineWidth: 1))
+                    .strokeBorder(onAccent ? tint.opacity(0.4) : WelcomeTokens.hairline,
+                                  lineWidth: 1))
     }
 
     // MARK: Right recents canvas
@@ -193,15 +207,20 @@ struct WelcomeView: View {
                 searchField
             }
 
-            if filtered.isEmpty {
-                Text(query.isEmpty ? "No recent documents" : "No matches")
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 6)
-            } else {
-                ScrollView {
-                    VStack(spacing: 2) {
-                        ForEach(filtered, id: \.self) { url in
-                            row(url)
+            // The list itself is the focus stop, not the pane: the search
+            // field above keeps its own focus treatment.
+            Group {
+                if filtered.isEmpty {
+                    Text(query.isEmpty ? "No recent documents" : "No matches")
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                } else {
+                    ScrollView {
+                        VStack(spacing: 2) {
+                            ForEach(filtered, id: \.self) { url in
+                                row(url)
+                            }
                         }
                     }
                 }
@@ -212,14 +231,6 @@ struct WelcomeView: View {
         .padding(.top, WelcomeTokens.Metric.topClearance)
         .padding(.bottom, WelcomeTokens.Metric.panePadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .focusable()
-        .focusEffectDisabled()  // keyboard nav without a visible focus ring
-        .onKeyPress(.upArrow) { move(-1); return .handled }
-        .onKeyPress(.downArrow) { move(1); return .handled }
-        .onKeyPress(.return) {
-            if let selected { open(selected) }
-            return .handled
-        }
     }
 
     private var searchField: some View {
@@ -230,7 +241,7 @@ struct WelcomeView: View {
 
     private func row(_ url: URL) -> some View {
         let isHover = hovered == url
-        let isSel = selected == url
+        let isSel = focusedRow == url
         return Button {
             open(url)
         } label: {
@@ -268,22 +279,31 @@ struct WelcomeView: View {
             .frame(maxWidth: .infinity)
             .background(
                 RoundedRectangle(cornerRadius: WelcomeTokens.Metric.radiusSmall, style: .continuous)
-                    .fill(isHover || isSel ? WelcomeTokens.rowWash : Color.clear))
-            .overlay(alignment: .leading) {
-                if isSel {
-                    RoundedRectangle(cornerRadius: 1.5)
-                        .fill(Color.accentColor)
-                        .padding(.vertical, 6)
-                        .frame(width: 3)
-                }
-            }
+                    .fill(fill(isHover: isHover, isSelected: isSel)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .focusEffectDisabled()
+        // Deliberately no .focusable(): that modifier switches the row to
+        // SwiftUI's thin focus outline, while a plain button uses AppKit's
+        // focus ring. Rows are buttons, so they focus like buttons.
+        .focused($focusedRow, equals: url)
+        .accessibilityHint("Opens the document")
+        .accessibilityAddTraits(isSel ? .isSelected : [])
+        .onKeyPress(.upArrow) { moveFocus(-1); return .handled }
+        .onKeyPress(.downArrow) { moveFocus(1); return .handled }
+        .onKeyPress(.return) { open(url); return .handled }
         .onHover { hovered = $0 ? url : (hovered == url ? nil : hovered) }
         .animation(WelcomeTokens.Motion.quick, value: hovered)
-        .animation(WelcomeTokens.Motion.quick, value: selected)
+        .animation(WelcomeTokens.Motion.quick, value: isSel)
+    }
+
+    /// The focused row takes an accent tint (a list selection); hover takes
+    /// the neutral wash.
+    private func fill(isHover: Bool, isSelected: Bool) -> Color {
+        if isSelected {
+            return Color.accentColor.opacity(0.12)
+        }
+        return isHover ? WelcomeTokens.rowWash : Color.clear
     }
 
     private func microActions(_ url: URL) -> some View {
@@ -311,7 +331,7 @@ struct WelcomeView: View {
                 .frame(width: 24, height: 24)
         }
         .buttonStyle(.plain)
-        .focusEffectDisabled()
+        .accessibilityLabel(Text(help))
         .help(help)
     }
 
@@ -320,19 +340,19 @@ struct WelcomeView: View {
     private func reload() {
         let recents = Array(documents.recentDocumentURLs.prefix(20))
         items = pinned.filter { recents.contains($0) } + recents.filter { !pinned.contains($0) }
-        if let sel = selected, !filtered.contains(sel) { selected = nil }
+        if let current = focusedRow, !filtered.contains(current) { focusedRow = nil }
     }
 
     private func open(_ url: URL) {
         DocumentWindowManager.shared.open(url: url, origin: .welcome)
     }
 
-    private func move(_ delta: Int) {
+    private func moveFocus(_ delta: Int) {
         let list = filtered
         guard !list.isEmpty else { return }
-        let idx = selected.flatMap { list.firstIndex(of: $0) }
+        let idx = focusedRow.flatMap { list.firstIndex(of: $0) }
         let next = idx.map { $0 + delta } ?? 0
-        selected = list[min(max(next, 0), list.count - 1)]
+        focusedRow = list[min(max(next, 0), list.count - 1)]
     }
 
     private func modified(_ url: URL) -> Date {
@@ -361,9 +381,11 @@ struct WelcomeView: View {
 struct SettingsWindowView: View {
     @AppStorage("theme") private var theme: Theme = .system
     @AppStorage("syncEnabled") private var syncEnabled = true
+    @AppStorage("loadRemoteImages") private var loadRemoteImages = false
 
     var body: some View {
-        SettingsView(theme: $theme, syncEnabled: $syncEnabled) {
+        SettingsView(theme: $theme, syncEnabled: $syncEnabled,
+                     loadRemoteImages: $loadRemoteImages) {
             AppDelegate.closeSettings()
         }
         // Apply the theme app-wide, like the document sheet does: with only

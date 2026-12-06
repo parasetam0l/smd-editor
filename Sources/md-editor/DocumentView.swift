@@ -33,6 +33,9 @@ struct DocumentView: View {
     @ObservedObject var find: FindController
 
     @AppStorage("theme") private var theme: Theme = .system
+    /// Remote images are a tracking pixel that fires when a received file is
+    /// merely opened, so they stay off until the reader asks for them.
+    @AppStorage("loadRemoteImages") private var loadRemoteImages = false
     @StateObject private var syncController = ScrollSyncController()
 
     var body: some View {
@@ -44,13 +47,15 @@ struct DocumentView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
             content
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .clipShape(cardShape)
                 .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(cardBorder, lineWidth: 1)
+                    cardShape.strokeBorder(cardBorder, lineWidth: 1)
                 }
                 .shadow(color: cardShadow, radius: 12, y: 4)
-                .padding(8)
+                // No top inset: the card starts under the titlebar instead of
+                // floating below it. Sides and bottom keep their margin.
+                .padding(.horizontal, 8)
+                .padding(.bottom, 8)
             Divider()
             statusBar
         }
@@ -89,13 +94,23 @@ struct DocumentView: View {
                 Picker("View", selection: $document.viewMode) {
                     ForEach(ViewMode.allCases) { mode in
                         Image(systemName: mode.systemImage)
+                            .accessibilityLabel(Text(mode.label))
                             .help(mode.label)
                             .tag(mode)
                     }
                 }
                 .pickerStyle(.segmented)
+                .controlSize(.small)
+                .fixedSize()
+                .accessibilityLabel("View mode")
             }
         }
+    }
+
+    /// One continuous 12 pt radius on all four corners; the card sits directly
+    /// under the titlebar, so the top corners are the ones the bar meets.
+    private var cardShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
     }
 
     // MARK: - Panes
@@ -132,20 +147,20 @@ struct DocumentView: View {
         VStack(spacing: 6) {
             Image(systemName: "text.alignleft")
                 .font(.title)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
             Text("Start writing Markdown")
                 .foregroundStyle(.secondary)
             Text("⌘N new · ⌘O open")
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
         }
         .allowsHitTesting(false)
     }
 
     private var preview: some View {
         MarkdownPreview(markdown: document.text, baseURL: document.fileURL,
-                        theme: theme, syncController: syncController,
-                        findController: find)
+                        theme: theme, allowsRemoteImages: loadRemoteImages,
+                        syncController: syncController, findController: find)
     }
 
     // MARK: - Status bar
@@ -202,6 +217,7 @@ struct DocumentView: View {
 struct SettingsView: View {
     @Binding var theme: Theme
     @Binding var syncEnabled: Bool
+    @Binding var loadRemoteImages: Bool
     /// Closes the host (sheet or window); falls back to the SwiftUI dismiss.
     var onDismiss: (() -> Void)? = nil
     @State private var isMarkdownDefault = DefaultMarkdownApp.isDefault
@@ -239,6 +255,19 @@ struct SettingsView: View {
                         .labelsHidden()
                         .toggleStyle(.switch)
                 }
+            }
+
+            settingsGroup("Privacy") {
+                HStack {
+                    Text("Load remote images in the preview")
+                    Spacer()
+                    Toggle("", isOn: $loadRemoteImages)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                }
+                Text("Off keeps a document from contacting a server just by being opened.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             settingsGroup("Default app") {

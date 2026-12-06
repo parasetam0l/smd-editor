@@ -19,6 +19,9 @@ final class ScrollSyncController: ObservableObject {
     @Published var isEnabled: Bool = true
 
     private var defaultsCancellable: AnyCancellable?
+    /// Written once on the main actor, read once in deinit, which is
+    /// nonisolated; no other thread touches it.
+    nonisolated(unsafe) private var defaultsObserver: NSObjectProtocol?
 
     init() {
         isEnabled = UserDefaults.standard.object(forKey: "syncEnabled") as? Bool ?? true
@@ -27,12 +30,22 @@ final class ScrollSyncController: ObservableObject {
         }
         // The settings window writes the default directly; mirror it here so
         // open documents follow without reopening.
-        NotificationCenter.default.addObserver(
+        defaultsObserver = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            guard let self else { return }
-            let saved = UserDefaults.standard.object(forKey: "syncEnabled") as? Bool
-            if let saved, saved != self.isEnabled { self.isEnabled = saved }
+            // The block arrives off the main actor as far as the compiler is
+            // concerned, so read and write `isEnabled` on it explicitly.
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let saved = UserDefaults.standard.object(forKey: "syncEnabled") as? Bool
+                if let saved, saved != self.isEnabled { self.isEnabled = saved }
+            }
+        }
+    }
+
+    deinit {
+        if let defaultsObserver {
+            NotificationCenter.default.removeObserver(defaultsObserver)
         }
     }
 

@@ -151,10 +151,12 @@ struct FindBar: View {
         // A disabled control that still looks armed reads as clickable; dim
         // it so the no-matches state is visible at a glance.
         .opacity(disabled ? 0.45 : 1)
-        // Clicking a control must not steal keyboard focus from the query
-        // field, or the next keystrokes go nowhere and the search stays on
-        // the old query.
+        // Prev/next stay out of the Tab order: they have menu shortcuts
+        // (⌘G / ⇧⌘G) and clicking them must not steal focus from the query
+        // field. The toggles below remain focusable, so keyboard users can
+        // reach every mode.
         .focusable(false)
+        .accessibilityLabel(index == 0 ? "Previous match" : "Next match")
         .help(help)
     }
 
@@ -172,7 +174,9 @@ struct FindBar: View {
             }
         }
         .controlSize(.large)
-        .focusable(false)
+        .accessibilityLabel("Match case")
+        .accessibilityValue(controller.matchCase ? "On" : "Off")
+        .accessibilityAddTraits(controller.matchCase ? .isSelected : [])
         .help("Match case")
     }
 
@@ -203,7 +207,7 @@ struct FindBar: View {
         .buttonStyle(.glass)
         .controlSize(.large)
         .keyboardShortcut(.cancelAction)
-        .focusable(false)
+        .accessibilityLabel("Close find bar")
         .help("Close (Esc)")
     }
 
@@ -216,7 +220,6 @@ struct FindBar: View {
             .frame(height: 18)
             .buttonStyle(.glass)
             .controlSize(.large)
-            .focusable(false)
             .disabled(disabled)
     }
 

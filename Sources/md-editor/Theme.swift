@@ -69,7 +69,7 @@ struct EditorPalette {
         background: NSColor(srgbRed: 1.00, green: 1.00, blue: 1.00, alpha: 1),
         text: NSColor(srgbRed: 0.13, green: 0.15, blue: 0.17, alpha: 1),
         heading: NSColor(srgbRed: 0.05, green: 0.31, blue: 0.61, alpha: 1),
-        markup: NSColor(srgbRed: 0.55, green: 0.58, blue: 0.62, alpha: 1),
+        markup: NSColor(srgbRed: 0.42, green: 0.44, blue: 0.47, alpha: 1),
         codeText: NSColor(srgbRed: 0.70, green: 0.29, blue: 0.25, alpha: 1),
         codeBackground: NSColor(srgbRed: 0.95, green: 0.96, blue: 0.97, alpha: 1),
         link: NSColor(srgbRed: 0.00, green: 0.38, blue: 0.75, alpha: 1),

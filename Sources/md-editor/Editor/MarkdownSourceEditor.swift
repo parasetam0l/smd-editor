@@ -75,6 +75,13 @@ struct MarkdownSourceEditor: NSViewRepresentable {
         return scrollView
     }
 
+    static func dismantleNSView(_ scrollView: NSScrollView, coordinator: Coordinator) {
+        // The scroll view holds the observer registration; nothing else does.
+        NotificationCenter.default.removeObserver(coordinator)
+        coordinator.textView = nil
+        coordinator.scrollView = nil
+    }
+
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         context.coordinator.syncController = syncController
         if let textView = context.coordinator.textView {

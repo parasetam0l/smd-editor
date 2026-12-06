@@ -172,8 +172,11 @@ final class FindController: ObservableObject {
     func replaceCurrent() {
         guard let tv = textView, matches.indices.contains(currentMatch - 1) else { return }
         let replaced = matches[currentMatch - 1]
-        tv.setSelectedRange(replaced)
-        tv.insertText(replacement)
+        // The input-client form is the one AppKit still supports; the plain
+        // insertText(_:) was deprecated in 10.11 and is documented as not for
+        // application use. This still routes through the delegate, so the
+        // replacement is undoable and the model follows.
+        tv.insertText(replacement, replacementRange: replaced)
         recompute()
         // Move on to the next occurrence: recompute lands on the first
         // match, but the one we just replaced sits behind us. Pick the
@@ -202,8 +205,7 @@ final class FindController: ObservableObject {
             guard let r = Range(range, in: replaced) else { continue }
             replaced.replaceSubrange(r, with: replacement)
         }
-        tv.setSelectedRange(NSRange(location: 0, length: source.length))
-        tv.insertText(replaced)
+        tv.insertText(replaced, replacementRange: NSRange(location: 0, length: source.length))
         recompute()
     }
 }
