@@ -8,22 +8,24 @@ A lightweight, fast Markdown editor and viewer for macOS. Native SwiftUI + AppKi
 
 - **Three view modes** (PhpStorm-style): Source, Split, and Preview.
 - **Live syntax highlighting** in the source editor (headings, emphasis, code, links, lists, quotes; fence-aware and `snake_case`-safe).
+- **Find & replace** from the Edit menu: live match counts, case matching, and marks that follow the text in the preview.
 - **GitHub-Flavored rendering**: tables with alignment, task lists, strikethrough, fenced code, autolinks — parsed by Apple's `swift-markdown` (cmark-gfm) and rendered by our own HTML renderer.
 - **Anchor-based scroll sync** between editor and preview (toggleable), with echo suppression so the two panes never chase each other.
 - **Light / Dark / Auto themes** applied to both editor and preview; follows the system and re-themes live.
 - **Export & print**: save as standalone HTML or PDF, or print — rendered through an offscreen WebView so it works in any mode.
-- **Document workflow** from `DocumentGroup`: open/save, autosave, tabs, recent files, unsaved-changes guard.
+- **Document workflow** owned by the app: one window per file, open/save, recent files, an unsaved-changes guard on close and quit, and crash recovery — dirty buffers are snapshotted and offered back after an interrupted session.
 - **Word & character count** status bar.
-- **App icon**, document-type registration (`.md` / `.txt`), and a reproducible build.
+- **App icon**, document-type registration (`.md` owned, `.txt` offered), and a reproducible build.
+- **Remote content off by default**: a received document cannot phone home just by being opened. Images are loaded on request from Settings.
 
 ## Build & run
 
-Requires Xcode (Swift 6+ toolchain) and macOS 14+.
+Requires Xcode (Swift 6.2+ toolchain), macOS 26+ — the chrome uses the system Liquid Glass APIs — and `xcodegen` (`brew install xcodegen`), which generates the Quick Look extension project during `make app`.
 
 ```sh
-make run    # builds "build/sMD Editor.app" and opens it
+make run    # builds "build/sMarkdown Editor.app" and opens it
 make app    # build only
-make test   # run the renderer test suite
+make test   # run the test suite
 ```
 
 Or open `.md` files directly — the app registers as a Markdown editor.
@@ -38,28 +40,30 @@ Or open `.md` files directly — the app registers as a Markdown editor.
 | Sync | `ScrollSyncController` maps editor lines to `data-line` anchors in the preview |
 | Export | Offscreen `WKWebView` → `createPDF` / `printOperation`; HTML written directly |
 
-The renderer is isolated behind `PreviewPage.html(markdown:theme:)`, so the parser could be swapped without touching the UI.
+The renderer is isolated behind `PreviewPage.html(markdown:theme:allowsRemoteImages:)`, so the parser could be swapped without touching the UI.
 
 ## Project layout
 
 ```
 Sources/md-editor/
-  App.swift                 DocumentGroup scene + File-menu commands
+  App.swift                 app delegate, menu bar, window lifecycle
   DocumentView.swift        view modes, toolbar, status bar
-  MarkdownDocument.swift    FileDocument (open/save/autosave)
+  MarkdownDocument.swift    buffer, encoding/BOM round-trip, safe save
+  RecoveryStore.swift       crash snapshots for dirty and untitled buffers
   Theme.swift               theme + editor palette
   Editor/                   NSTextView editor, highlighter, sync, line index
   Rendering/                HTML renderer + preview page/CSS/sync script
   Views/                    WKWebView preview
   Exporting/                HTML/PDF/print
-Tests/MDEditorTests/        renderer regression tests
-Scripts/                    make-app.sh (bundle), make-icon.sh (icns)
+Tests/MDEditorTests/        renderer, document, recovery and style tests
+Scripts/                    bundle, install, Quick Look, icon, golden capture
 ```
 
 ## Known limits / next steps
 
-- **Signing**: the bundle is ad-hoc signed (`codesign -s -`), fine for local use. For distribution beyond this Mac, sign with a Developer ID and notarize.
-- **Find/Replace** is not wired into the menu yet (the `NSTextView` find bar is available but not exposed as a command).
+- **Signing**: `make-app.sh` signs with the first Developer ID Application identity it finds, under the hardened runtime, and fails the build if strict verification does not pass; with no identity it falls back to ad-hoc. The bundle is **not notarized**, so Gatekeeper refuses a copy downloaded from elsewhere — run `NOTARIZE=1 make app` with `NOTARY_PROFILE`, or with `APPLE_ID` / `APPLE_TEAM_ID` / `APPLE_APP_PASSWORD`, to submit and staple.
+- **No sandbox**: the app is not sandboxed, so it writes wherever the open and save panels point. Only the Quick Look extension carries `com.apple.security.app-sandbox`.
+- **Large files**: up to 32 MB is accepted, but highlighting and word counts still run over the whole document on the main thread, so a multi-megabyte file will feel slow while typing.
 - Scroll sync is block-anchored (per top-level block), not per-line.
 
 ## Quick Look & default viewer
@@ -79,5 +83,5 @@ Scripts/                    make-app.sh (bundle), make-icon.sh (icns)
 - Visual baselines live in `Goldens/`. Regenerate one with
   `./Scripts/capture-golden.sh Goldens/<name>.png` (the app must be running
   and Screen Recording granted).
-- View modes are on ⌘1 / ⌘2 / ⌘3 (View menu). Appearance and scroll sync
-  live in the settings dialog (gear button, bottom right).
+- View modes are on ⌘1 / ⌘2 / ⌘3 (View menu). Appearance, scroll sync and
+  remote image loading live in Settings (⌘,).
