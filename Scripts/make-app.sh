@@ -41,9 +41,9 @@ codesign --force --timestamp --options runtime --sign "$SIGN_IDENTITY" "$APP_BUN
 
 # A bundle that fails strict verification is not shippable.
 codesign --verify --deep --strict "$APP_BUNDLE"
-if [ -d "$APP_BUNDLE/Contents/PlugIns/MDQuickLook.appex" ]; then
+if [ -d "$APP_BUNDLE/Contents/PlugIns/SMarkdownQuickLook.appex" ]; then
   codesign --verify --deep --strict \
-    "$APP_BUNDLE/Contents/PlugIns/MDQuickLook.appex"
+    "$APP_BUNDLE/Contents/PlugIns/SMarkdownQuickLook.appex"
 fi
 
 # Notarization only makes sense with a Developer ID; NOTARIZE=1 plus
