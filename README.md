@@ -17,6 +17,7 @@ A lightweight, fast Markdown editor and viewer for macOS. Native SwiftUI + AppKi
 - **Word & character count** status bar.
 - **Text size** for both panes — the editor's font and the preview's zoom move together — set from the status bar or Settings, with a Reset once it leaves the default.
 - **App icon**, document-type registration (`.md` owned, `.txt` offered), and a reproducible build.
+- **Auto-updates** from GitHub Releases via Sparkle: checks once a day and offers new versions, verifying each download's EdDSA signature before installing.
 - **Remote content off by default**: a received document cannot phone home just by being opened. Images are loaded on request from Settings.
 
 ## Build & run
@@ -62,7 +63,7 @@ Scripts/                    bundle, install, Quick Look, icon, screen capture
 
 ## Known limits / next steps
 
-- **Signing**: `make-app.sh` signs with the first Developer ID Application identity it finds, under the hardened runtime, and fails the build if strict verification does not pass; with no identity it falls back to ad-hoc. The bundle is **not notarized**, so Gatekeeper refuses a copy downloaded from elsewhere — run `NOTARIZE=1 make app` with `NOTARY_PROFILE`, or with `APPLE_ID` / `APPLE_TEAM_ID` / `APPLE_APP_PASSWORD`, to submit and staple.
+- **Signing & releases**: releases are built, Developer ID signed, notarized and stapled, and packaged into a DMG by the **Release** GitHub Actions workflow (see [docs/RELEASING.md](docs/RELEASING.md)). Locally, `Scripts/make-app.sh` signs with the first Developer ID identity it finds (ad-hoc otherwise) under the hardened runtime and fails if strict verification does not pass; a locally built, un-notarized copy downloaded from elsewhere is refused by Gatekeeper.
 - **No sandbox**: the app is not sandboxed, so it writes wherever the open and save panels point. Only the Quick Look extension carries `com.apple.security.app-sandbox`.
 - **Large files**: up to 32 MB is accepted, but highlighting and word counts still run over the whole document on the main thread, so a multi-megabyte file will feel slow while typing.
 - Scroll sync is block-anchored (per top-level block), not per-line.
