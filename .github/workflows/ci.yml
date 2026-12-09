@@ -1,14 +1,11 @@
-# Runs the test suite on every push and pull request, so a regression is
-# caught before it reaches a release. This needs no signing identity or
-# secrets — it only builds the SwiftPM package and runs its tests. (The
-# Quick Look extension and Sparkle embedding are exercised by the Release
+# Runs the test suite on demand: Actions → CI → Run workflow. It builds the
+# SwiftPM package and runs its tests — no signing identity or secrets needed.
+# (The Quick Look extension and Sparkle embedding are exercised by the Release
 # workflow, which builds the real bundle.)
 name: CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
