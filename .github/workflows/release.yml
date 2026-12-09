@@ -1,0 +1,194 @@
+# Builds sMarkdown Editor signed with Developer ID, has Apple notarize it,
+# and creates a draft GitHub release with the DMG. It runs only when started
+# by hand: Actions → Release → Run workflow.
+#
+# One-time setup (certificate, notary password, Sparkle key, secrets):
+# docs/RELEASING.md.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, e.g. 1.0.0 (tagged v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ inputs.version }}
+      # A new, higher build number every time so Sparkle sees each release as
+      # newer than the last (CFBundleShortVersionString can repeat across the
+      # same marketing version).
+      BUILD_NUMBER: ${{ github.run_number }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check the version
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "::error::The version must look like 1.0 or 1.0.0, not '$VERSION'."
+            exit 1
+          fi
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release v$VERSION already exists."
+            exit 1
+          fi
+
+      - name: Check the secrets
+        env:
+          DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+        run: |
+          missing=()
+          for name in DEVELOPER_ID_P12_BASE64 DEVELOPER_ID_P12_PASSWORD \
+                      NOTARY_APPLE_ID NOTARY_PASSWORD; do
+            [[ -n "${!name}" ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} )); then
+            echo "::error::Missing repository secrets: ${missing[*]} (see docs/RELEASING.md)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the release notes list the commits since the last release
+
+      - name: Install tools
+        run: brew install xcodegen
+
+      - name: Unit tests
+        run: swift test
+
+      - name: Import the certificate
+        env:
+          DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password="$(openssl rand -hex 24)"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          printf '%s' "$DEVELOPER_ID_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" -P "$DEVELOPER_ID_P12_PASSWORD" \
+            -T /usr/bin/codesign -T /usr/bin/security
+          rm -f "$RUNNER_TEMP/developer-id.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+
+          # The Developer ID line carries the SHA-1 hash and the team id in
+          # parentheses; neither is stored in the repository.
+          identity="$(security find-identity -v -p codesigning "$keychain" \
+            | grep -m1 'Developer ID Application')"
+          sign_hash="$(printf '%s' "$identity" | awk '{print $2}')"
+          team="$(printf '%s' "$identity" | sed -E 's/.*\(([A-Z0-9]+)\).*/\1/')"
+          [[ -n "$sign_hash" && -n "$team" ]] || { echo "::error::No Developer ID Application identity in the imported certificate"; exit 1; }
+          echo "KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          echo "SIGN_IDENTITY=$sign_hash" >> "$GITHUB_ENV"
+          echo "TEAM_ID=$team" >> "$GITHUB_ENV"
+          security find-identity -v -p codesigning "$keychain"
+
+      - name: Build
+        env:
+          # The updater's feed is the appcast attached to the latest published
+          # release of THIS repository, so the URL is assembled from the
+          # checkout rather than hardcoded in the repo.
+          FEED_URL: https://github.com/${{ github.repository }}/releases/latest/download/appcast.xml
+        run: |
+          set -o pipefail
+          # make-app.sh builds both architectures, embeds + signs the Quick
+          # Look extension, stamps VERSION/BUILD_NUMBER/FEED_URL into the
+          # bundle, and strict-verifies the result.
+          ./Scripts/make-app.sh 2>&1 | tee "$RUNNER_TEMP/build.log"
+          echo "APP=build/sMarkdown Editor.app" >> "$GITHUB_ENV"
+
+      - name: Check the signatures
+        run: |
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          for bundle in "$APP" "$APP/Contents/PlugIns/SMarkdownQuickLook.appex" \
+                        "$APP/Contents/Frameworks/Sparkle.framework"; do
+            codesign -dvv "$bundle" 2>&1 | grep -q "Authority=Developer ID Application" \
+              || { echo "::error::$bundle is not signed with Developer ID"; exit 1; }
+          done
+          # Sparkle refuses to install an update it cannot verify against this
+          # key, so an unset or malformed one would silently disable updates.
+          key="$(plutil -extract SUPublicEDKey raw -o - "$APP/Contents/Info.plist" 2>/dev/null || true)"
+          [[ "$(printf '%s' "$key" | base64 --decode 2>/dev/null | wc -c | tr -d ' ')" == 32 ]] \
+            || { echo "::error::SUPublicEDKey in Resources/Info.plist is not a Sparkle Ed25519 public key (set it — see docs/RELEASING.md): '$key'"; exit 1; }
+
+      - name: Notarize the app
+        env:
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+        run: |
+          ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/editor-notarize.zip"
+          Scripts/notarize.sh "$RUNNER_TEMP/editor-notarize.zip"
+          xcrun stapler staple "$APP"
+
+      - name: Build and notarize the DMG
+        env:
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+        run: |
+          dmg="$RUNNER_TEMP/sMarkdown-Editor-$VERSION.dmg"
+          Scripts/make-dmg.sh "$APP" "$dmg" "sMarkdown Editor $VERSION"
+          codesign --sign "$SIGN_IDENTITY" --timestamp --keychain "$KEYCHAIN" "$dmg"
+          Scripts/notarize.sh "$dmg"
+          xcrun stapler staple "$dmg"
+          echo "DMG=$dmg" >> "$GITHUB_ENV"
+
+      - name: Create the draft release
+        run: |
+          previous="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases \
+            --limit 1 --json tagName --jq '.[0].tagName // empty')"
+          {
+            cat <<EOF
+          ## Install
+
+          Open sMarkdown-Editor-$VERSION.dmg and drag sMarkdown Editor to Applications. Requires macOS 26 or later (Apple silicon or Intel).
+
+          **Updating:** once installed, sMarkdown Editor checks for new versions itself and offers them; you can also choose **Check for Updates…** in the sMarkdown Editor menu.
+
+          ## Changes
+
+          EOF
+            if [[ -n "$previous" ]]; then
+              git log --no-merges --reverse --format='- %s' "$previous..HEAD"
+              printf '\n**Full changelog:** https://github.com/%s/compare/%s...v%s\n' "$GITHUB_REPOSITORY" "$previous" "$VERSION"
+            else
+              echo "First release."
+            fi
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" "$DMG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "sMarkdown Editor $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --draft
+          echo "Draft release created: edit the notes and publish it under Releases (publishing also attaches the Sparkle appcast)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the build log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-log
+          path: ${{ runner.temp }}/build.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Remove the signing keychain
+        if: always()
+        run: |
+          [[ -n "${KEYCHAIN:-}" ]] && security delete-keychain "$KEYCHAIN" || true

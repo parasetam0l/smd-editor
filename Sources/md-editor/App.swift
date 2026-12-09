@@ -191,6 +191,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         appMenu.addItem(withTitle: "About sMarkdown Editor",
                         action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
+        let updates = appMenu.addItem(withTitle: "Check for Updates…",
+                                      action: #selector(AppUpdater.checkForUpdates(_:)),
+                                      keyEquivalent: "")
+        updates.target = AppUpdater.shared
+        appMenu.addItem(.separator())
         let settings = appMenu.addItem(withTitle: "Settings…",
                                        action: #selector(AppDelegate.settingsMenu(_:)),
                                        keyEquivalent: ",")
